@@ -6,6 +6,7 @@ import { PrismaModule } from './prisma.module.js';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { TontinesModule } from './tontines/tontines.module.js';
 import { ParticipationsModule } from './participations/participations.module.js';
+import { AuthModule } from './auth/auth.module.js';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { ParticipationsModule } from './participations/participations.module.js'
     AccountsModule,
     TontinesModule,
     ParticipationsModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],
