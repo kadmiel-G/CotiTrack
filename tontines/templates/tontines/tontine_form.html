@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{% if tontine %}Modifier la tontine{% else %}Nouvelle tontine{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>{% if tontine %}Modifier « {{ tontine.name }} »{% else %}Nouvelle tontine{% endif %}</h1>
+        <p class="muted">{% if tontine and not tontine.is_draft %}La tontine est lancée : seuls le nom et la description restent modifiables.{% else %}Tu pourras inviter les membres et fixer l'ordre de passage juste après.{% endif %}</p>
+    </div>
+</div>
+<section class="card" style="max-width:720px">
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+        {% include "tontines/_field.html" with field=form.name %}
+        {% include "tontines/_field.html" with field=form.description %}
+        <div class="form-row">
+            {% include "tontines/_field.html" with field=form.contribution_amount %}
+            {% include "tontines/_field.html" with field=form.currency %}
+        </div>
+        <div class="form-row">
+            {% include "tontines/_field.html" with field=form.frequency %}
+            {% include "tontines/_field.html" with field=form.interval_days %}
+        </div>
+        {% include "tontines/_field.html" with field=form.start_date %}
+        <div class="actions">
+            <button class="btn" type="submit">{% if tontine %}Enregistrer{% else %}Créer la tontine{% endif %}</button>
+            <a class="btn btn-secondary" href="{% if tontine %}{% url 'tontine_detail' tontine.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Annuler</a>
+        </div>
+    </form>
+</section>
+{% endblock %}

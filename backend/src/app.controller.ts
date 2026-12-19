@@ -1,12 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
-import { AppService } from './app.service.js';
 
 @Controller()
 export class AppController {
-  constructor(private readonly appService: AppService) {}
-
-  @Get()
-  getHello(): string {
-    return this.appService.getHello();
+  /** Point de contrôle pour l'hébergeur (aucune donnée sensible). */
+  @Get('health')
+  health() {
+    return { status: 'ok' };
   }
 }

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Tontines{% endblock %}
+{% block content %}
+<div class="page-head">
+    <h1>Tontines</h1>
+    <div class="actions">
+        <a class="btn" href="{% url 'tontine_create' %}">+ Nouvelle tontine</a>
+        <a class="btn btn-secondary" href="{% url 'tontine_join' %}">Rejoindre</a>
+    </div>
+</div>
+<section class="card">
+    {% if tontines %}
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Nom</th><th>Cotisation</th><th>Fréquence</th><th>Organisateur</th><th>Statut</th></tr></thead>
+        <tbody>
+        {% for tontine in tontines %}
+            <tr>
+                <td><a href="{% url 'tontine_detail' tontine.pk %}">{{ tontine.name }}</a></td>
+                <td class="num">{{ tontine.contribution_amount|money:tontine.currency }}</td>
+                <td>{{ tontine.get_frequency_display }}</td>
+                <td>{{ tontine.created_by.username }}</td>
+                <td>{% include "tontines/_status_badge.html" %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+        <p class="empty">Aucune tontine pour l'instant.</p>
+    {% endif %}
+</section>
+{% endblock %}

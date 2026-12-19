@@ -1,6 +1,7 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -8,23 +9,27 @@ datasource db {
 }
 
 model accounts_user {
-  id                             BigInt                           @id @default(autoincrement())
-  password                       String                           @db.VarChar(128)
-  last_login                     DateTime?                        @db.Timestamptz(6)
-  is_superuser                   Boolean
-  username                       String                           @unique @db.VarChar(150)
-  first_name                     String                           @db.VarChar(150)
-  last_name                      String                           @db.VarChar(150)
-  email                          String                           @db.VarChar(254)
-  is_staff                       Boolean
-  is_active                      Boolean
-  date_joined                    DateTime                         @db.Timestamptz(6)
-  role                           String                           @db.VarChar(20)
-  accounts_user_groups           accounts_user_groups[]
-  accounts_user_user_permissions accounts_user_user_permissions[]
-  django_admin_log               django_admin_log[]
-  tontines_participation         tontines_participation[]
-  tontines_tontine               tontines_tontine[]
+  id                                                                        BigInt                           @id @default(autoincrement())
+  password                                                                  String                           @db.VarChar(128)
+  last_login                                                                DateTime?                        @db.Timestamptz(6)
+  is_superuser                                                              Boolean
+  username                                                                  String                           @unique @db.VarChar(150)
+  first_name                                                                String                           @db.VarChar(150)
+  last_name                                                                 String                           @db.VarChar(150)
+  email                                                                     String                           @db.VarChar(254)
+  is_staff                                                                  Boolean
+  is_active                                                                 Boolean
+  date_joined                                                               DateTime                         @db.Timestamptz(6)
+  role                                                                      String                           @db.VarChar(20)
+  accounts_user_groups                                                      accounts_user_groups[]
+  accounts_user_user_permissions                                            accounts_user_user_permissions[]
+  django_admin_log                                                          django_admin_log[]
+  tontines_auditlog                                                         tontines_auditlog[]
+  tontines_contribution_tontines_contribution_recorded_by_idToaccounts_user tontines_contribution[]          @relation("tontines_contribution_recorded_by_idToaccounts_user")
+  tontines_contribution_tontines_contribution_reviewed_by_idToaccounts_user tontines_contribution[]          @relation("tontines_contribution_reviewed_by_idToaccounts_user")
+  tontines_participation                                                    tontines_participation[]
+  tontines_round                                                            tontines_round[]
+  tontines_tontine                                                          tontines_tontine[]
 
   @@index([username], map: "accounts_user_username_6088629e_like")
 }
@@ -137,16 +142,20 @@ model django_session {
 
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
 model tontines_participation {
-  id               BigInt           @id @default(autoincrement())
-  role             String           @db.VarChar(12)
-  status           String           @db.VarChar(10)
-  joined_at        DateTime         @db.Timestamptz(6)
-  tontine_id       BigInt
-  user_id          BigInt
-  tontines_tontine tontines_tontine @relation(fields: [tontine_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_participati_tontine_id_7199e5c6_fk_tontines_")
-  accounts_user    accounts_user    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_participation_user_id_3a2e6c0f_fk_accounts_user_id")
+  id                    BigInt                  @id @default(autoincrement())
+  role                  String                  @db.VarChar(12)
+  status                String                  @db.VarChar(10)
+  joined_at             DateTime                @db.Timestamptz(6)
+  tontine_id            BigInt
+  user_id               BigInt
+  position              Int?
+  tontines_contribution tontines_contribution[]
+  tontines_tontine      tontines_tontine        @relation(fields: [tontine_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_participati_tontine_id_7199e5c6_fk_tontines_")
+  accounts_user         accounts_user           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_participation_user_id_3a2e6c0f_fk_accounts_user_id")
+  tontines_round        tontines_round[]
 
   @@unique([tontine_id, user_id], map: "unique_user_per_tontine")
+  @@unique([tontine_id, position], map: "unique_position_per_tontine", where: raw("(\"position\" IS NOT NULL)"))
   @@index([tontine_id], map: "tontines_participation_tontine_id_7199e5c6")
   @@index([user_id], map: "tontines_participation_user_id_3a2e6c0f")
 }
@@ -162,8 +171,81 @@ model tontines_tontine {
   created_at             DateTime                 @db.Timestamptz(6)
   updated_at             DateTime                 @db.Timestamptz(6)
   created_by_id          BigInt
+  currency               String                   @db.VarChar(3)
+  interval_days          Int?
+  invite_code            String                   @unique(map: "tontines_tontine_invite_code_4782ec88_uniq") @db.VarChar(12)
+  start_date             DateTime?                @db.Date
+  tontines_auditlog      tontines_auditlog[]
   tontines_participation tontines_participation[]
+  tontines_round         tontines_round[]
   accounts_user          accounts_user            @relation(fields: [created_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_tontine_created_by_id_3709caf1_fk_accounts_user_id")
 
   @@index([created_by_id], map: "tontines_tontine_created_by_id_3709caf1")
+  @@index([invite_code], map: "tontines_tontine_invite_code_4782ec88_like")
+}
+
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model tontines_auditlog {
+  id               BigInt           @id @default(autoincrement())
+  action           String           @db.VarChar(30)
+  message          String           @db.VarChar(255)
+  created_at       DateTime         @db.Timestamptz(6)
+  actor_id         BigInt
+  tontine_id       BigInt
+  accounts_user    accounts_user    @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_auditlog_actor_id_04fe5af3_fk_accounts_user_id")
+  tontines_tontine tontines_tontine @relation(fields: [tontine_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_auditlog_tontine_id_e7b49e0c_fk_tontines_tontine_id")
+
+  @@index([actor_id], map: "tontines_auditlog_actor_id_04fe5af3")
+  @@index([created_at], map: "tontines_auditlog_created_at_174bb7a2")
+  @@index([tontine_id], map: "tontines_auditlog_tontine_id_e7b49e0c")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model tontines_contribution {
+  id                                                                BigInt                 @id @default(autoincrement())
+  amount                                                            Decimal                @db.Decimal(12, 2)
+  method                                                            String                 @db.VarChar(15)
+  reference                                                         String                 @db.VarChar(100)
+  paid_on                                                           DateTime               @db.Date
+  status                                                            String                 @db.VarChar(12)
+  recorded_at                                                       DateTime               @db.Timestamptz(6)
+  reviewed_at                                                       DateTime?              @db.Timestamptz(6)
+  rejection_reason                                                  String                 @db.VarChar(255)
+  participation_id                                                  BigInt
+  recorded_by_id                                                    BigInt
+  reviewed_by_id                                                    BigInt?
+  round_id                                                          BigInt
+  tontines_participation                                            tontines_participation @relation(fields: [participation_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_contributio_participation_id_b3da9d1c_fk_tontines_")
+  accounts_user_tontines_contribution_recorded_by_idToaccounts_user accounts_user          @relation("tontines_contribution_recorded_by_idToaccounts_user", fields: [recorded_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_contributio_recorded_by_id_28faa9d6_fk_accounts_")
+  accounts_user_tontines_contribution_reviewed_by_idToaccounts_user accounts_user?         @relation("tontines_contribution_reviewed_by_idToaccounts_user", fields: [reviewed_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_contributio_reviewed_by_id_cc1c1fbf_fk_accounts_")
+  tontines_round                                                    tontines_round         @relation(fields: [round_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_contribution_round_id_ed9f6e32_fk_tontines_round_id")
+
+  @@unique([round_id, participation_id], map: "unique_live_contribution_per_round", where: raw("(NOT ((status)::text = 'REJETEE'::text))"))
+  @@index([participation_id], map: "tontines_contribution_participation_id_b3da9d1c")
+  @@index([recorded_by_id], map: "tontines_contribution_recorded_by_id_28faa9d6")
+  @@index([reviewed_by_id], map: "tontines_contribution_reviewed_by_id_cc1c1fbf")
+  @@index([round_id], map: "tontines_contribution_round_id_ed9f6e32")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model tontines_round {
+  id                     BigInt                  @id @default(autoincrement())
+  number                 Int
+  due_date               DateTime                @db.Date
+  status                 String                  @db.VarChar(10)
+  closed_at              DateTime?               @db.Timestamptz(6)
+  beneficiary_id         BigInt
+  closed_by_id           BigInt?
+  tontine_id             BigInt
+  tontines_contribution  tontines_contribution[]
+  tontines_participation tontines_participation  @relation(fields: [beneficiary_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_round_beneficiary_id_5926bfb6_fk_tontines_")
+  accounts_user          accounts_user?          @relation(fields: [closed_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_round_closed_by_id_f95f564a_fk_accounts_user_id")
+  tontines_tontine       tontines_tontine        @relation(fields: [tontine_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_round_tontine_id_39b82c31_fk_tontines_tontine_id")
+
+  @@unique([tontine_id, number], map: "unique_round_number_per_tontine")
+  @@index([beneficiary_id], map: "tontines_round_beneficiary_id_5926bfb6")
+  @@index([closed_by_id], map: "tontines_round_closed_by_id_f95f564a")
+  @@index([tontine_id], map: "tontines_round_tontine_id_39b82c31")
 }

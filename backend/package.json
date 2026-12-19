@@ -1,7 +1,7 @@
 {
   "name": "backend",
   "version": "0.0.1",
-  "description": "",
+  "description": "API REST de CotiTrack (JWT), partage la base PostgreSQL de Django",
   "author": "",
   "private": true,
   "license": "UNLICENSED",
@@ -13,13 +13,15 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
+    "start:prod": "node dist/src/main",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "prisma:generate": "prisma generate --config prisma7.config.ts",
+    "prisma:pull": "prisma db pull --config prisma7.config.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

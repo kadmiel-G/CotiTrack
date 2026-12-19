@@ -1,4 +1,3 @@
-
 import { pbkdf2 } from 'node:crypto';
 import { promisify } from 'node:util';
 import { verifyDjangoPassword } from './django-password.js';
@@ -25,7 +24,9 @@ describe('verifyDjangoPassword', () => {
     const hash = await pbkdf2Async(password, salt, iterations, 32, 'sha256');
     const encoded = `pbkdf2_sha256$${iterations}$${salt}$${hash.toString('base64')}`;
 
-    await expect(verifyDjangoPassword('MauvaisMotDePasse!', encoded)).resolves.toBe(false);
+    await expect(
+      verifyDjangoPassword('MauvaisMotDePasse!', encoded),
+    ).resolves.toBe(false);
   });
 
   it('refuse un format inattendu', async () => {
