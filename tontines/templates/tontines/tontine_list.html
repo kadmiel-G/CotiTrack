@@ -3,24 +3,24 @@
 {% block title %}Tontines{% endblock %}
 {% block content %}
 <div class="page-head">
-    <h1>Tontines</h1>
+    <div><h1>Tontines</h1><p>Toutes les tontines dont tu es membre.</p></div>
     <div class="actions">
-        <a class="btn" href="{% url 'tontine_create' %}">+ Nouvelle tontine</a>
+        <a class="btn" href="{% url 'tontine_create' %}">Créer une tontine</a>
         <a class="btn btn-secondary" href="{% url 'tontine_join' %}">Rejoindre</a>
     </div>
 </div>
 <section class="card">
     {% if tontines %}
     <div class="table-wrap">
-    <table>
-        <thead><tr><th>Nom</th><th>Cotisation</th><th>Fréquence</th><th>Organisateur</th><th>Statut</th></tr></thead>
+    <table class="stack">
+        <thead><tr><th>Nom</th><th>Cotisation</th><th>Fréquence</th><th>Organisée par</th><th>Statut</th></tr></thead>
         <tbody>
         {% for tontine in tontines %}
             <tr>
                 <td><a href="{% url 'tontine_detail' tontine.pk %}">{{ tontine.name }}</a></td>
-                <td class="num">{{ tontine.contribution_amount|money:tontine.currency }}</td>
-                <td>{{ tontine.get_frequency_display }}</td>
-                <td>{{ tontine.created_by.username }}</td>
+                <td class="num" data-label="Cotisation">{{ tontine.contribution_amount|money:tontine.currency }}</td>
+                <td data-label="Fréquence">{{ tontine.get_frequency_display }}</td>
+                <td data-label="Organisée par">{{ tontine.created_by.username }}</td>
                 <td>{% include "tontines/_status_badge.html" %}</td>
             </tr>
         {% endfor %}
@@ -28,7 +28,7 @@
     </table>
     </div>
     {% else %}
-        <p class="empty">Aucune tontine pour l'instant.</p>
+        <p class="empty">Aucune tontine pour l'instant. <a href="{% url 'tontine_create' %}">Crée la première</a> ou <a href="{% url 'tontine_join' %}">rejoins-en une avec un code</a>.</p>
     {% endif %}
 </section>
 {% endblock %}
