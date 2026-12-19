@@ -60,11 +60,15 @@ p { margin: 0 0 12px; }
 }
 .nav a.active, .nav a:hover { background: var(--primary-soft); color: var(--primary); text-decoration: none; }
 .nav form { margin: 0; }
+/* Un bouton dans la barre garde son style de bouton (sinon .nav a l'écrase). */
+.nav a.btn { color: #fff; background: var(--primary); padding: 5px 12px; }
+.nav a.btn:hover { color: #fff; background: var(--primary-dark); }
 
 @media (max-width: 600px) {
   .topbar-inner { flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
   .nav { margin-left: 0; width: 100%; justify-content: space-between; gap: 0; }
   .nav a, .nav button.linklike { padding: 7px 8px; font-size: 13px; }
+  .nav a.btn { padding: 5px 12px; }
   .page-head .actions { width: 100%; }
   .page-head .actions .btn { flex: 1 1 auto; }
 }
