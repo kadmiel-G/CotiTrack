@@ -43,7 +43,7 @@
         {% endif %}
         {% block content %}{% endblock %}
     </main>
-    <footer class="footer">CotiTrack garde la trace des cotisations. L'argent, lui, reste entre les membres.</footer>
+    <footer class="footer"><strong>Ta tontine. Ton argent. Une transparence totale.</strong><br>CotiTrack garde la trace des cotisations. L'argent, lui, reste entre les membres.</footer>
     {% if user.is_authenticated %}
     {% with name=request.resolver_match.url_name %}
     <nav class="tabbar" aria-label="Navigation">

@@ -1,8 +1,14 @@
 {% load static %}
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#2c3aa0">
-    <link rel="icon" href="{% static 'img/logo.svg' %}" type="image/svg+xml">
+    <meta name="theme-color" content="#021342">
+    <meta name="description" content="Ta tontine. Ton argent. Une transparence totale. CotiTrack suit les cotisations, les tours et la cagnotte de ta tontine.">
+    <meta property="og:title" content="CotiTrack">
+    <meta property="og:description" content="Ta tontine. Ton argent. Une transparence totale.">
+    <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/brand/og-image.png' %}">
+    <link rel="icon" href="{% static 'img/brand/favicon.ico' %}" sizes="any">
+    <link rel="icon" href="{% static 'img/brand/favicon-32.png' %}" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" href="{% static 'img/brand/apple-touch-icon.png' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap">

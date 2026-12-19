@@ -2,24 +2,28 @@
  *
  * Polices : Bricolage Grotesque (titres, montants), Figtree (texte).
  * Direction : « le cercle ». Une tontine est un cercle de membres où la
- * cagnotte tourne. Indigo (teinture d'Afrique de l'Ouest) pour la structure,
- * or réservé à la cagnotte et au bénéficiaire, vert = confirmé, rouge = retard.
+ * cagnotte tourne. Couleurs du logo : bleu marine (texte), bleu (actions),
+ * vert (confirmé). L'or reste réservé à la cagnotte et au bénéficiaire,
+ * le rouge aux retards. (Les variables --indigo* gardent leur nom
+ * historique mais portent le bleu du logo.)
  */
 :root {
-  --indigo: #2c3aa0;
-  --indigo-deep: #1f2a7a;
-  --indigo-wash: #eceefb;
-  --ink: #171b34;
-  --ink-soft: #545b7a;
-  --paper: #f4f5fa;
+  --indigo: #0057e6;
+  --indigo-deep: #0a2a8a;
+  --indigo-wash: #e8f0ff;
+  --ink: #021342;
+  --ink-soft: #4f5a78;
+  --paper: #f3f6fb;
   --surface: #ffffff;
-  --line: #e0e3ef;
+  --line: #dfe5ef;
   --line-strong: #c9cde0;
   --gold: #d9a321;
   --gold-ink: #7f5d08;
   --gold-wash: #fbf3dc;
-  --green: #1e7a52;
-  --green-wash: #e4f4ec;
+  --green: #0b7a3a;
+  --green-bright: #07ac40;
+  --green-wash: #e3f6ea;
+  --brand-gradient: linear-gradient(90deg, #0062fb 0%, #0291cd 55%, #07ac40 100%);
   --red: #b42828;
   --red-wash: #fcebea;
 
@@ -29,7 +33,7 @@
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 20px;
-  --focus: 0 0 0 3px #2c3aa040;
+  --focus: 0 0 0 3px #0057e640;
   --tabbar-h: 64px;
 }
 
@@ -73,9 +77,9 @@ strong { font-weight: 700; }
 /* --- Marque --------------------------------------------------------------- */
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); }
 .brand:hover { text-decoration: none; }
-.brand-mark svg { width: 28px; height: 28px; fill: var(--indigo); }
-.brand-mark .pot { fill: var(--gold); }
-.brand-name { font: 750 1.25rem/1 var(--font-display); letter-spacing: -.02em; }
+.brand-mark { width: 28px; height: auto; }
+.brand-name { font: 800 1.3rem/1 var(--font-display); letter-spacing: -.025em; color: var(--ink); }
+.brand-track { background: var(--brand-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* --- Barre du haut -------------------------------------------------------- */
 .topbar {
@@ -274,7 +278,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--indigo); box-sha
 
 /* --- Progression de la collecte ------------------------------------------- */
 .progress { height: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
-.progress > span { display: block; height: 100%; background: var(--green); border-radius: 99px; }
+.progress > span { display: block; height: 100%; background: var(--green-bright); border-radius: 99px; }
 .collect { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
 .collect strong { font: 750 1.9rem/1 var(--font-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 
@@ -361,29 +365,29 @@ details[open] summary { margin-bottom: 12px; }
   .auth-page { grid-template-columns: 1fr 1fr; }
   .auth-side {
     display: flex; flex-direction: column; justify-content: space-between; padding: 40px 56px;
-    background: var(--indigo); color: #e6e8fb; position: relative; overflow: hidden;
+    background: var(--ink); color: #e3e9f7; position: relative; overflow: hidden;
   }
-  .auth-side .brand { color: #fff; }
-  .auth-side .brand-mark svg { fill: #fff; }
+  .auth-side .brand-name { color: #fff; }
+  .auth-side .brand-track { background-image: linear-gradient(90deg, #3d8bff, #22c3e0 55%, #2fd36b); }
   .auth-side h2 { color: #fff; font-size: clamp(1.8rem, 1rem + 2vw, 2.6rem); line-height: 1.08; letter-spacing: -.025em; max-width: 13ch; margin: 0 0 14px; }
-  .auth-side p { color: #c9cdf3; max-width: 36ch; margin: 0; }
+  .auth-side p { color: #c3cde6; max-width: 36ch; margin: 0; }
   .auth-side .ring { --ring-size: 300px; margin: 32px 0; }
-  .auth-side .seat circle { fill: transparent; stroke: #aeb5ec; }
+  .auth-side .seat circle { fill: transparent; stroke: #8fa6d8; }
   .auth-side .seat text { fill: #fff; }
-  .auth-side .seat-done circle { fill: #aeb5ec; }
+  .auth-side .seat-done circle { fill: #8fa6d8; }
   .auth-side .seat-done text { fill: var(--indigo-deep); }
   .auth-side .seat-current circle { fill: var(--gold); stroke: var(--gold); }
   .auth-side .seat-current text { fill: var(--ink); }
-  .auth-side .ring-track { stroke: #6f79c9; }
+  .auth-side .ring-track { stroke: #3a4f86; }
   .auth-side .ring-center strong { color: #fff; }
-  .auth-side .ring-kicker { color: #c9cdf3; }
+  .auth-side .ring-kicker { color: #c3cde6; }
   .auth-form > .brand { display: none; }
   .auth-form { padding: 48px; }
 }
 .tabs { display: flex; gap: 4px; margin-bottom: 28px; padding: 4px; background: var(--paper); border-radius: var(--r-md); }
 .tabs > * { flex: 1; text-align: center; padding: 10px; border-radius: var(--r-sm); font-weight: 700; color: var(--ink-soft); }
 .tabs a:hover { text-decoration: none; color: var(--ink); }
-.tabs .active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px #171b3420, 0 0 0 1px var(--line); }
+.tabs .active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px #02134220, 0 0 0 1px var(--line); }
 .auth-form h1 { font-size: 1.9rem; margin-bottom: 6px; }
 .subtitle { margin: 0 0 24px; color: var(--ink-soft); }
 .form-note { margin: 22px 0 0; color: var(--ink-soft); font-size: .92rem; text-align: center; }
