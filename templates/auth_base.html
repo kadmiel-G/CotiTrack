@@ -1,29 +1,23 @@
-{% load static %}<!DOCTYPE html>
+{% load coti %}<!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#087ef5">
+    {% include "_head.html" %}
     <title>{% block title %}{% endblock %} — CotiTrack</title>
-    <link rel="stylesheet" href="{% static 'css/cotitrack.css' %}">
 </head>
 <body>
 <div class="auth-page">
-    <main class="auth-card">
-        <section class="auth-side">
-            <a class="brand" href="{% url 'home' %}">Coti<span>Track</span></a>
-            <div class="eyebrow">BIENVENUE DANS COTITRACK</div>
-            <h1>La confiance commence par une information claire.</h1>
-            <p class="intro">Rejoins ta tontine et garde une trace simple de chaque cotisation.</p>
-            <div class="quote">
-                « On sait qui a enregistré quoi, quand, et ce qui a été confirmé. »
-                <small>— Principe CotiTrack</small>
-            </div>
-        </section>
-        <section class="auth-form">
-            {% block form %}{% endblock %}
-            <div class="security">🔒 Tes données sont protégées. Aucun argent n'est conservé par CotiTrack.</div>
-        </section>
+    <aside class="auth-side">
+        <a class="brand" href="{% url 'home' %}">{% include "_brand.html" %}</a>
+        {% rotation_ring "Awa Koffi Fatou Yao Mariam Kader" current="Fatou" done="Awa Koffi" size=300 %}
+        <div>
+            <h2>Chacun son tour, et tout le monde le voit.</h2>
+            <p>Les cotisations sont déclarées, confirmées par le collecteur et inscrites au journal de la tontine.</p>
+        </div>
+    </aside>
+    <main class="auth-form">
+        <a class="brand" href="{% url 'home' %}">{% include "_brand.html" %}</a>
+        {% block form %}{% endblock %}
+        <p class="security">CotiTrack ne conserve aucun argent : l'application garde seulement la trace des cotisations.</p>
     </main>
 </div>
 </body>

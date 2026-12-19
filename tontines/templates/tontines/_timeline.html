@@ -3,7 +3,7 @@
     {% for log in logs %}
     <li>
         <div>{{ log.message }}</div>
-        <div class="when">{{ log.created_at|date:"j M Y à H:i" }} · par {{ log.actor.username }}</div>
+        <div class="when">{{ log.created_at|date:"j M Y à H:i" }}, par {{ log.actor.username }}</div>
     </li>
     {% endfor %}
 </ul>

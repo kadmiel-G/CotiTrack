@@ -4,14 +4,13 @@
 {% block content %}
 <div class="page-head">
     <div>
+        <a class="back" href="{% url 'tontine_list' %}">Toutes les tontines</a>
         <h1>{{ tontine.name }} {% include "tontines/_status_badge.html" %}</h1>
-        <p class="muted">
-            <span class="num">{{ tontine.contribution_amount|money:tontine.currency }}</span> par membre ·
-            {{ tontine.get_frequency_display|lower }}{% if tontine.frequency == "PERSONNALISEE" %} (tous les {{ tontine.interval_days }} jours){% endif %}
-            {% if tontine.start_date %} · premier tour le {{ tontine.start_date|date:"j F Y" }}{% endif %}
-            · organisée par {{ tontine.created_by.username }}
+        <p>
+            <strong class="num">{{ tontine.contribution_amount|money:tontine.currency }}</strong> par membre, {{ tontine.get_frequency_display|lower }}{% if tontine.frequency == "PERSONNALISEE" %} (tous les {{ tontine.interval_days }} jours){% endif %}.
+            {% if tontine.start_date %}Premier tour le {{ tontine.start_date|date:"j F Y" }}. {% endif %}Organisée par {{ tontine.created_by.username }}.
         </p>
-        {% if tontine.description %}<p>{{ tontine.description|linebreaksbr }}</p>{% endif %}
+        {% if tontine.description %}<p style="margin-top:8px">{{ tontine.description|linebreaksbr }}</p>{% endif %}
     </div>
     <div class="actions">
         {% if can_manage %}
@@ -28,10 +27,13 @@
 
 {% if tontine.is_draft %}
 <section class="card">
+    <div class="round-now">
+    {% rotation_ring participations|names size=260 %}
+    <div>
     <div class="card-header"><h2>Préparer le lancement</h2></div>
-    <p>Partage ce code pour que les membres rejoignent la tontine depuis leur compte :</p>
+    <p>Partage ce code : les membres le saisissent dans « Rejoindre », depuis leur compte.</p>
     <p><span class="code">{{ tontine.invite_code }}</span></p>
-    <p class="small muted">Ou envoie ce lien : <span class="num">{{ request.scheme }}://{{ request.get_host }}{% url 'tontine_join' %}?code={{ tontine.invite_code }}</span></p>
+    <p class="small muted share-link">Ou envoie ce lien : {{ request.scheme }}://{{ request.get_host }}{% url 'tontine_join' %}?code={{ tontine.invite_code }}</p>
     {% if can_manage %}
         {% if activation_problems %}
             <div class="notice">Avant de lancer :<ul>{% for p in activation_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
@@ -40,44 +42,50 @@
         {% endif %}
         <form method="post" action="{% url 'tontine_activate' tontine.pk %}" onsubmit="return confirm('Lancer la tontine ? Les membres, l\'ordre de passage et le montant seront figés.');">
             {% csrf_token %}
-            <button class="btn" {% if activation_problems %}disabled style="opacity:.5;cursor:not-allowed"{% endif %}>🚀 Lancer la tontine</button>
+            <button class="btn" {% if activation_problems %}disabled{% endif %}>Lancer la tontine</button>
         </form>
     {% endif %}
+    </div>
+    </div>
 </section>
 {% endif %}
 
 {% if current_round %}
 <section class="card">
-    <div class="card-header">
-        <h2>Tour en cours : n° {{ current_round.number }}</h2>
-        {% if current_status.is_late %}<span class="badge badge-danger">Échéance dépassée</span>{% else %}<span class="badge">Échéance {{ current_round.due_date|date:"j M Y" }}</span>{% endif %}
+    <div class="round-now">
+        {% rotation_ring participations|names current=current_round.beneficiary.user.username done=rounds|beneficiaries size=260 %}
+        <div>
+            <div class="card-header">
+                <h2>Tour {{ current_round.number }} sur {{ rounds|length }}</h2>
+                {% if current_status.is_late %}<span class="badge badge-danger">Échéance dépassée</span>{% else %}<span class="badge badge-plain num">Échéance le {{ current_round.due_date|date:"j M Y" }}</span>{% endif %}
+            </div>
+            <p class="muted" style="margin-bottom:4px">Collecté et confirmé</p>
+            <div class="collect"><strong>{{ current_status.collected|money:tontine.currency }}</strong><span class="muted num">sur {{ current_status.expected|money:tontine.currency }}</span></div>
+            <div class="progress" role="progressbar" aria-label="Montant confirmé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ current_status.collected|percent:current_status.expected }}"><span style="width:{{ current_status.collected|percent:current_status.expected }}%"></span></div>
+            <p class="small muted" style="margin-top:10px">
+                {{ current_status.confirmed|length }} payé{{ current_status.confirmed|length|pluralize }}, {{ current_status.pending|length }} en attente, {{ current_status.unpaid|length }} sans cotisation.
+            </p>
+            <a class="btn" href="{% url 'round_detail' current_round.pk %}">{% if can_collect %}Gérer les cotisations{% else %}Déclarer mon paiement{% endif %}</a>
+        </div>
     </div>
-    <p>Bénéficiaire : <strong>{{ current_round.beneficiary.user.username }}</strong></p>
-    <div class="progress" aria-label="Montant collecté"><span style="width:{{ current_status.collected|percent:current_status.expected }}%"></span></div>
-    <p class="small muted" style="margin-top:8px">
-        <span class="num">{{ current_status.collected|money:tontine.currency }}</span> confirmés sur <span class="num">{{ current_status.expected|money:tontine.currency }}</span>
-        · {{ current_status.confirmed|length }} payé{{ current_status.confirmed|length|pluralize }}, {{ current_status.pending|length }} en attente, {{ current_status.unpaid|length }} manquant{{ current_status.unpaid|length|pluralize }}
-    </p>
-    <a class="btn" href="{% url 'round_detail' current_round.pk %}">{% if can_collect %}Gérer les cotisations{% else %}Déclarer / voir ma cotisation{% endif %}</a>
 </section>
 {% endif %}
 
 <div class="grid grid-2">
     <section class="card">
         <div class="card-header">
-            <h2>Membres ({{ participations|length }})</h2>
+            <h2>Membres <span class="muted">{{ participations|length }}</span></h2>
             {% if can_manage and tontine.is_draft and participations|length > 1 %}
-                <form class="inline" method="post" action="{% url 'order_shuffle' tontine.pk %}">{% csrf_token %}<button class="btn btn-secondary btn-sm">🎲 Tirer l'ordre au sort</button></form>
+                <form class="inline" method="post" action="{% url 'order_shuffle' tontine.pk %}">{% csrf_token %}<button class="btn btn-secondary btn-sm">Tirer l'ordre au sort</button></form>
             {% endif %}
         </div>
         <ul class="list">
             {% for p in participations %}
             <li>
                 <div class="grow">
-                    {% if p.position %}<span class="badge">n° {{ p.position }}</span>{% endif %}
-                    <strong>{{ p.user.username }}</strong>
+                    <strong>{% if p.position %}<span class="num muted">{{ p.position }}.</span> {% endif %}{{ p.user.username }}</strong>
                     {% if p.user_id == tontine.created_by_id %}<span class="badge badge-primary">Organisateur</span>{% elif p.role == "COLLECTEUR" %}<span class="badge badge-primary">Collecteur</span>{% endif %}
-                    {% if p == my_participation %}<span class="small muted">(toi)</span>{% endif %}
+                    {% if p == my_participation %}<span class="small muted">c'est toi</span>{% endif %}
                 </div>
                 {% if can_manage and p.user_id != tontine.created_by_id %}
                 <div class="actions">
@@ -89,14 +97,14 @@
                         <noscript><button class="btn btn-sm btn-secondary">OK</button></noscript>
                     </form>
                     {% if tontine.is_draft %}
-                        <form class="inline" method="post" action="{% url 'member_remove' tontine.pk p.pk %}" onsubmit="return confirm('Retirer {{ p.user.username }} ?');">{% csrf_token %}<button class="btn btn-sm btn-secondary" title="Retirer">✕</button></form>
+                        <form class="inline" method="post" action="{% url 'member_remove' tontine.pk p.pk %}" onsubmit="return confirm('Retirer {{ p.user.username }} ?');">{% csrf_token %}<button class="btn btn-sm btn-secondary" aria-label="Retirer {{ p.user.username }}">Retirer</button></form>
                     {% endif %}
                 </div>
                 {% endif %}
                 {% if can_manage and tontine.is_draft and participations|length > 1 %}
                 <div class="actions">
-                    <form class="inline" method="post" action="{% url 'member_move' tontine.pk p.pk %}">{% csrf_token %}<input type="hidden" name="direction" value="up"><button class="btn btn-sm btn-secondary" title="Monter" {% if forloop.first %}disabled{% endif %}>↑</button></form>
-                    <form class="inline" method="post" action="{% url 'member_move' tontine.pk p.pk %}">{% csrf_token %}<input type="hidden" name="direction" value="down"><button class="btn btn-sm btn-secondary" title="Descendre" {% if forloop.last %}disabled{% endif %}>↓</button></form>
+                    <form class="inline" method="post" action="{% url 'member_move' tontine.pk p.pk %}">{% csrf_token %}<input type="hidden" name="direction" value="up"><button class="btn btn-sm btn-secondary btn-icon" aria-label="Avancer {{ p.user.username }}" {% if forloop.first %}disabled{% endif %}>↑</button></form>
+                    <form class="inline" method="post" action="{% url 'member_move' tontine.pk p.pk %}">{% csrf_token %}<input type="hidden" name="direction" value="down"><button class="btn btn-sm btn-secondary btn-icon" aria-label="Reculer {{ p.user.username }}" {% if forloop.last %}disabled{% endif %}>↓</button></form>
                 </div>
                 {% endif %}
             </li>
@@ -121,10 +129,10 @@
             {% for r in rounds %}
             <li>
                 <div class="grow">
-                    <a href="{% url 'round_detail' r.pk %}">Tour {{ r.number }}</a> · {{ r.beneficiary.user.username }}
-                    <div class="small muted">Échéance {{ r.due_date|date:"j M Y" }}</div>
+                    <a href="{% url 'round_detail' r.pk %}">Tour {{ r.number }}</a>, cagnotte pour {{ r.beneficiary.user.username }}
+                    <div class="meta">Échéance le {{ r.due_date|date:"j M Y" }}</div>
                 </div>
-                {% if r.status == "CLOTURE" %}<span class="badge badge-success">Clôturé</span>{% elif r == current_round %}<span class="badge badge-primary">En cours</span>{% else %}<span class="badge">À venir</span>{% endif %}
+                {% if r.status == "CLOTURE" %}<span class="badge badge-success">Clôturé</span>{% elif r == current_round %}<span class="badge badge-primary">En cours</span>{% else %}<span class="badge badge-plain">À venir</span>{% endif %}
             </li>
             {% endfor %}
         </ul>

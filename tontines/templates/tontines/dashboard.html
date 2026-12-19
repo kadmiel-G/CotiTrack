@@ -4,31 +4,31 @@
 {% block content %}
 <div class="page-head">
     <div>
-        <h1>Bonjour {{ user.first_name|default:user.username }} 👋</h1>
-        <p class="muted">Voici où en sont tes tontines.</p>
+        <h1>Bonjour {{ user.first_name|default:user.username }}</h1>
+        <p>Voici où en sont tes tontines aujourd'hui.</p>
     </div>
     <div class="actions">
-        <a class="btn" href="{% url 'tontine_create' %}">+ Nouvelle tontine</a>
+        <a class="btn" href="{% url 'tontine_create' %}">Créer une tontine</a>
         <a class="btn btn-secondary" href="{% url 'tontine_join' %}">Rejoindre avec un code</a>
     </div>
 </div>
 
 <div class="stats">
     <div class="stat"><div class="label">Tontines actives</div><div class="value">{{ active_count }}</div></div>
-    <div class="stat"><div class="label">Mes retards</div><div class="value" {% if my_late %}style="color:var(--danger)"{% endif %}>{{ my_late|length }}</div></div>
+    <div class="stat"><div class="label">Mes retards</div><div class="value{% if my_late %} is-alert{% endif %}">{{ my_late|length }}</div></div>
     <div class="stat"><div class="label">À confirmer</div><div class="value">{{ to_review_count }}</div></div>
-    <div class="stat"><div class="label">Total cotisé (confirmé)</div><div class="value num">{{ total_paid|money }}</div></div>
+    <div class="stat"><div class="label">Cotisé et confirmé</div><div class="value num">{{ total_paid|money }}</div></div>
 </div>
 
 {% if my_late %}
-<section class="card">
-    <div class="card-header"><h2>⚠️ Cotisations en retard</h2></div>
+<section class="card card-alert">
+    <div class="card-header"><h2>Cotisations en retard</h2><span class="badge badge-danger">{{ my_late|length }}</span></div>
     <ul class="list">
         {% for round in my_late %}
         <li>
             <div class="grow">
-                <strong>{{ round.tontine.name }}</strong> — tour {{ round.number }}
-                <div class="small muted">Échéance dépassée le {{ round.due_date|date:"j F Y" }} · bénéficiaire : {{ round.beneficiary.user.username }}</div>
+                <strong>{{ round.tontine.name }}</strong>, tour {{ round.number }}
+                <div class="meta">Échéance dépassée le {{ round.due_date|date:"j F Y" }}. La cagnotte va à {{ round.beneficiary.user.username }}.</div>
             </div>
             <a class="btn btn-sm" href="{% url 'round_detail' round.pk %}">Déclarer mon paiement</a>
         </li>
@@ -45,8 +45,8 @@
             {% for c in to_review %}
             <li>
                 <div class="grow">
-                    <strong>{{ c.participation.user.username }}</strong> · <span class="num">{{ c.amount|money:c.round.tontine.currency }}</span>
-                    <div class="small muted">{{ c.round.tontine.name }} — tour {{ c.round.number }} · {{ c.get_method_display }}{% if c.reference %} · réf. {{ c.reference }}{% endif %} · payé le {{ c.paid_on|date:"j M" }}</div>
+                    <strong>{{ c.participation.user.username }}</strong>, <span class="num">{{ c.amount|money:c.round.tontine.currency }}</span>
+                    <div class="meta">{{ c.round.tontine.name }}, tour {{ c.round.number }}. {{ c.get_method_display }} le {{ c.paid_on|date:"j M" }}{% if c.reference %}, réf. {{ c.reference }}{% endif %}</div>
                 </div>
                 <div class="actions">
                     <form class="inline" method="post" action="{% url 'contribution_confirm' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-success btn-sm">Confirmer</button></form>
@@ -65,10 +65,10 @@
             {% for round in upcoming %}
             <li>
                 <div class="grow">
-                    <a href="{% url 'round_detail' round.pk %}">{{ round.tontine.name }} — tour {{ round.number }}</a>
-                    <div class="small muted">Pour {{ round.beneficiary.user.username }}</div>
+                    <a href="{% url 'round_detail' round.pk %}">{{ round.tontine.name }}, tour {{ round.number }}</a>
+                    <div class="meta">Cagnotte pour {{ round.beneficiary.user.username }}</div>
                 </div>
-                <span class="badge">{{ round.due_date|date:"j M Y" }}</span>
+                <span class="badge badge-plain num">{{ round.due_date|date:"j M Y" }}</span>
             </li>
             {% endfor %}
         </ul>
@@ -84,14 +84,14 @@
         <li>
             <div class="grow">
                 <a href="{% url 'tontine_detail' tontine.pk %}">{{ tontine.name }}</a>
-                <div class="small muted">{{ tontine.members_count }} membre{{ tontine.members_count|pluralize }} · {{ tontine.contribution_amount|money:tontine.currency }} · {{ tontine.get_frequency_display|lower }}</div>
+                <div class="meta">{{ tontine.members_count }} membre{{ tontine.members_count|pluralize }}, {{ tontine.contribution_amount|money:tontine.currency }} {{ tontine.get_frequency_display|lower }}</div>
             </div>
             {% include "tontines/_status_badge.html" %}
         </li>
         {% endfor %}
     </ul>
     {% else %}
-    <p class="empty">Tu ne participes encore à aucune tontine. Crée la tienne ou rejoins celle d'un proche avec son code d'invitation.</p>
+    <p class="empty">Tu ne participes encore à aucune tontine. <a href="{% url 'tontine_create' %}">Crée la tienne</a> ou <a href="{% url 'tontine_join' %}">rejoins celle d'un proche</a> avec son code.</p>
     {% endif %}
 </section>
 {% endblock %}

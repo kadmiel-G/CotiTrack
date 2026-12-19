@@ -1,37 +1,40 @@
-{% load static %}<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#087ef5">
+    {% include "_head.html" %}
     <title>{% block title %}CotiTrack{% endblock %} — CotiTrack</title>
-    <link rel="stylesheet" href="{% static 'css/cotitrack.css' %}">
 </head>
-<body>
+<body class="{% if user.is_authenticated %}has-tabbar{% endif %}">
 {% block body %}
+    <a class="skip" href="#contenu">Aller au contenu</a>
     <header class="topbar">
         <div class="topbar-inner">
-            <a class="brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'home' %}{% endif %}">Coti<span>Track</span></a>
-            <nav class="nav" aria-label="Navigation principale">
-                {% if user.is_authenticated %}
-                    {% with name=request.resolver_match.url_name %}
-                    <a href="{% url 'dashboard' %}" class="{% if name == 'dashboard' %}active{% endif %}">Tableau de bord</a>
-                    <a href="{% url 'tontine_list' %}" class="{% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' %}active{% endif %}">Tontines</a>
-                    <a href="{% url 'tontine_join' %}" class="{% if name == 'tontine_join' %}active{% endif %}">Rejoindre</a>
-                    {% endwith %}
+            <a class="brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'home' %}{% endif %}">{% include "_brand.html" %}</a>
+            {% if user.is_authenticated %}
+                {% with name=request.resolver_match.url_name %}
+                <nav class="nav nav-main" aria-label="Navigation principale">
+                    <a href="{% url 'dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
+                    <a href="{% url 'tontine_list' %}" {% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' or name == 'tontine_audit' or name == 'tontine_edit' %}aria-current="page"{% endif %}>Tontines</a>
+                    <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>Rejoindre</a>
                     {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+                </nav>
+                {% endwith %}
+                <div class="account">
+                    <span class="avatar" title="{{ user.username }}" aria-hidden="true">{{ user.username|slice:":2"|upper }}</span>
                     <form method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
-                        <button type="submit" class="linklike nav-logout" title="Se déconnecter ({{ user.username }})">Déconnexion</button>
+                        <button type="submit" class="btn btn-quiet btn-sm">Se déconnecter</button>
                     </form>
-                {% else %}
+                </div>
+            {% else %}
+                <nav class="nav" aria-label="Compte">
                     <a href="{% url 'login' %}">Se connecter</a>
                     <a class="btn btn-sm" href="{% url 'signup' %}">Créer un compte</a>
-                {% endif %}
-            </nav>
+                </nav>
+            {% endif %}
         </div>
     </header>
-    <main class="container">
+    <main class="container" id="contenu">
         {% if messages %}
             <ul class="messages" role="status">
                 {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
@@ -39,7 +42,21 @@
         {% endif %}
         {% block content %}{% endblock %}
     </main>
-    <footer class="footer">CotiTrack — on sait qui a enregistré quoi, quand, et ce qui a été confirmé. Aucun argent n'est conservé par CotiTrack.</footer>
+    <footer class="footer">CotiTrack garde la trace des cotisations. L'argent, lui, reste entre les membres.</footer>
+    {% if user.is_authenticated %}
+    {% with name=request.resolver_match.url_name %}
+    <nav class="tabbar" aria-label="Navigation">
+        <a href="{% url 'dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg>Accueil</a>
+        <a href="{% url 'tontine_list' %}" {% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' or name == 'tontine_audit' or name == 'tontine_edit' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="4.5" r="2" class="fill"/></svg>Tontines</a>
+        <a href="{% url 'tontine_create' %}" {% if name == 'tontine_create' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Créer</a>
+        <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7H7a5 5 0 0 0 0 10h3M14 7h3a5 5 0 0 1 0 10h-3M8.5 12h7"/></svg>Rejoindre</a>
+    </nav>
+    {% endwith %}
+    {% endif %}
 {% endblock %}
 </body>
 </html>

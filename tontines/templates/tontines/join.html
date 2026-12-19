@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Rejoindre une tontine{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Rejoindre une tontine</h1><p class="muted">Demande le code d'invitation à l'organisateur de la tontine.</p></div></div>
-<section class="card" style="max-width:520px">
+<div class="page-head"><div><h1>Rejoindre une tontine</h1><p>Demande le code d'invitation à l'organisateur de la tontine.</p></div></div>
+<section class="card form-narrow">
     <form method="post">
         {% csrf_token %}
         {% include "tontines/_field.html" with field=form.code %}
-        <button class="btn" type="submit">Rejoindre</button>
+        <button class="btn" type="submit">Rejoindre la tontine</button>
     </form>
 </section>
 {% endblock %}

@@ -4,10 +4,10 @@
 <div class="page-head">
     <div>
         <h1>{% if tontine %}Modifier « {{ tontine.name }} »{% else %}Nouvelle tontine{% endif %}</h1>
-        <p class="muted">{% if tontine and not tontine.is_draft %}La tontine est lancée : seuls le nom et la description restent modifiables.{% else %}Tu pourras inviter les membres et fixer l'ordre de passage juste après.{% endif %}</p>
+        <p>{% if tontine and not tontine.is_draft %}La tontine est lancée : seuls le nom et la description restent modifiables.{% else %}Tu pourras inviter les membres et fixer l'ordre de passage juste après.{% endif %}</p>
     </div>
 </div>
-<section class="card" style="max-width:720px">
+<section class="card form-narrow">
     <form method="post" novalidate>
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}</div>{% endif %}

@@ -1,15 +1,15 @@
 {% extends "auth_base.html" %}
 {% block title %}Inscription{% endblock %}
 {% block form %}
-<div class="tabs">
-    <span class="active">Créer un compte</span>
+<div class="tabs" role="navigation" aria-label="Compte">
     <a href="{% url 'login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Se connecter</a>
+    <span class="active" aria-current="page">Créer un compte</span>
 </div>
-<h2>Crée ton compte</h2>
-<p class="subtitle">Gratuit. Tu pourras ensuite créer une tontine ou en rejoindre une avec un code.</p>
+<h1>Créer ton compte</h1>
+<p class="subtitle">Gratuit. Ensuite, crée ta tontine ou rejoins celle d'un proche avec son code.</p>
 <form method="post" novalidate>
     {% csrf_token %}
-    {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    {% if form.non_field_errors %}<div class="error-box" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
     {% for field in form %}
         <div class="field">
             <label for="{{ field.id_for_label }}">{{ field.label }}</label>
