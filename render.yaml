@@ -1,0 +1,76 @@
+# Blueprint Render : crée la base PostgreSQL, le site Django et l'API NestJS.
+# Sur Render : New > Blueprint > choisir ce dépôt. Voir DEPLOIEMENT.md.
+
+databases:
+  - name: cotitrack-db
+    databaseName: cotitrack
+    user: cotitrack
+    plan: free            # gratuit et temporaire : passe à une offre payante pour de vrais utilisateurs
+
+services:
+  # --- Site web Django -------------------------------------------------------
+  - type: web
+    name: cotitrack-web
+    runtime: python
+    plan: free
+    buildCommand: ./build.sh
+    startCommand: gunicorn config.wsgi:application --workers 2 --timeout 60
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_TIME_ZONE
+        value: Africa/Abidjan
+      # Ajoute ici ton futur nom de domaine (le domaine *.onrender.com est ajouté tout seul).
+      - key: DJANGO_ALLOWED_HOSTS
+        sync: false
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        sync: false
+      # Compte administrateur créé au premier déploiement (à remplir sur Render).
+      - key: DJANGO_SUPERUSER_USERNAME
+        sync: false
+      - key: DJANGO_SUPERUSER_EMAIL
+        sync: false
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false
+      - key: DB_NAME
+        fromDatabase: { name: cotitrack-db, property: database }
+      - key: DB_USER
+        fromDatabase: { name: cotitrack-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: cotitrack-db, property: password }
+      - key: DB_HOST
+        fromDatabase: { name: cotitrack-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: cotitrack-db, property: port }
+
+  # --- API NestJS ------------------------------------------------------------
+  - type: web
+    name: cotitrack-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci && npm run prisma:generate && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DJANGO_TIME_ZONE
+        value: Africa/Abidjan
+      # Origines autorisées à appeler l'API (ex. ton app mobile web), séparées par des virgules.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: DB_NAME
+        fromDatabase: { name: cotitrack-db, property: database }
+      - key: DB_USER
+        fromDatabase: { name: cotitrack-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: cotitrack-db, property: password }
+      - key: DB_HOST
+        fromDatabase: { name: cotitrack-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: cotitrack-db, property: port }

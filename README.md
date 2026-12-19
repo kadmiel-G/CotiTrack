@@ -89,6 +89,9 @@ cd backend && npm run test:e2e    # tests de bout en bout (base PostgreSQL requi
 
 ## Mise en production
 
+**Déploiement en quelques clics sur Render** : suis [DEPLOIEMENT.md](DEPLOIEMENT.md) (fichier `render.yaml` inclus).
+Pour un autre hébergeur, voici les étapes générales :
+
 1. **Variables d'environnement** (chez l'hébergeur, jamais dans le dépôt) :
    - `DJANGO_DEBUG=false`
    - `DJANGO_SECRET_KEY` : génère-la avec
