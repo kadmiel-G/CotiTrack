@@ -8,7 +8,7 @@ jamais l'argent des tontines.
 
 | Formule | Prix indicatif | Membres par tontine | Tontines en cours |
 |---|---|---|---|
-| Gratuit | 0 FCFA | 10 | 1 |
+| Gratuit | 0 FCFA | 10 | 3 |
 | Standard | 1 500 FCFA / mois | 30 | 5 |
 | Premium | 3 000 FCFA / mois | 100 | 20 |
 | Professionnel | 7 500 FCFA / mois | 300 | illimité |
