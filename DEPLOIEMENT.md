@@ -60,7 +60,15 @@ migrations du site. Dans ce cas, relance simplement l'API depuis Render
    - `DJANGO_ALLOWED_HOSTS` = `app.cotitrack.com`
    - `DJANGO_CSRF_TRUSTED_ORIGINS` = `https://app.cotitrack.com`
 
-## 5. Avant d'ouvrir à de vrais utilisateurs
+## 5. Ouvrir le paiement des abonnements
+
+Les variables d'abonnement sont dans le Blueprint. Les deux clés FedaPay
+(`FEDAPAY_SECRET_KEY`, `FEDAPAY_WEBHOOK_SECRET`) se saisissent à la main
+dans Render → `cotitrack-api` → *Environment*. Le détail, et ce qu'il faut
+demander à FedaPay, est dans [PAIEMENTS.md](PAIEMENTS.md). Tant que ce
+n'est pas fait, le site affiche « Paiement bientôt disponible ».
+
+## 6. Avant d'ouvrir à de vrais utilisateurs
 
 Le Blueprint utilise les offres **gratuites** pour que tu puisses tester sans
 payer. Elles conviennent à une démonstration, pas à une utilisation réelle :

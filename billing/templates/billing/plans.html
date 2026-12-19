@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Formules{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Choisis la formule de tes tontines</h1>
+        <p>Le prix ne dépend que de la taille de tes groupes. L'abonnement paie CotiTrack, jamais la cagnotte : l'argent des cotisations reste entre les membres.</p>
+    </div>
+</div>
+
+{% if not payments_available %}
+<div class="notice notice-info">Le paiement en ligne n'est pas encore ouvert. Tu peux comparer les formules et rester en Gratuit, sans limite de durée.</div>
+{% endif %}
+
+<div class="plans">
+    {% for p in plans %}
+    <section class="plan{% if current and current.pk == p.pk %} is-current{% endif %}" aria-labelledby="plan-{{ p.code }}">
+        <div class="plan-head">
+            <h2 id="plan-{{ p.code }}">{{ p.name }}</h2>
+            {% if current and current.pk == p.pk %}<span class="badge badge-primary">Ta formule</span>{% endif %}
+        </div>
+        <p class="plan-capacity"><span class="num">{{ p.max_members_per_tontine }}</span> membres par tontine</p>
+        <p class="plan-price">
+            {% if p.is_free %}<strong>0 FCFA</strong>, sans limite de durée
+            {% else %}<strong class="num">{{ p.price_monthly|money:"FCFA" }}</strong> par mois{% endif %}
+        </p>
+        <p class="plan-tagline">{{ p.tagline }}</p>
+        <ul class="plan-features">
+            {% for f in p.feature_list %}{% if forloop.first %}<li>{{ f }}</li>{% endif %}{% endfor %}
+            {% if p.max_active_tontines %}<li>{{ p.max_active_tontines }} tontine{{ p.max_active_tontines|pluralize }} en cours</li>{% else %}<li>Tontines en cours illimitées</li>{% endif %}
+            {% for f in p.feature_list %}{% if not forloop.first %}<li>{{ f }}</li>{% endif %}{% endfor %}
+        </ul>
+        {% if p.upcoming_list %}
+        <details class="plan-soon">
+            <summary>Bientôt dans cette formule</summary>
+            <ul>{% for f in p.upcoming_list %}<li>{{ f }}</li>{% endfor %}</ul>
+            <p class="meta">Pas encore disponible, donc pas compris dans le prix actuel.</p>
+        </details>
+        {% endif %}
+        <div class="plan-action">
+            {% if current and current.pk == p.pk %}
+                {% if p.is_free %}<span class="meta">Tu l'utilises déjà.</span>
+                {% else %}<a class="btn btn-secondary btn-block" href="{% url 'plan_choose' p.code|lower %}">Renouveler</a>{% endif %}
+            {% elif user.is_authenticated %}
+                <a class="btn btn-block{% if p.is_free %} btn-secondary{% endif %}" href="{% url 'plan_choose' p.code|lower %}">Choisir cette formule</a>
+            {% else %}
+                <a class="btn btn-block{% if p.is_free %} btn-secondary{% endif %}" href="{% url 'signup' %}">{% if p.is_free %}Commencer gratuitement{% else %}Créer un compte pour choisir{% endif %}</a>
+            {% endif %}
+        </div>
+    </section>
+    {% endfor %}
+</div>
+
+<section class="card plan-faq">
+    <h2>Bon à savoir</h2>
+    <dl>
+        <dt>Comment payer ?</dt>
+        <dd>{% if provider and provider.method_list %}Par {{ provider.method_list|join:", " }}, via {{ provider.name }}.{% else %}Par Mobile Money ou carte bancaire, via notre prestataire de paiement.{% endif %} CotiTrack ne voit jamais ton code secret ni ta carte.</dd>
+        <dt>Que se passe-t-il à l'échéance ?</dt>
+        <dd>Tu reçois {{ grace_days }} jours de grâce pour renouveler. Ensuite tu repasses en Gratuit : rien n'est supprimé, tu ne peux simplement plus ajouter de membres ni de tontines au-delà des limites.</dd>
+        <dt>Et si je change d'avis ?</dt>
+        <dd>Passer à une formule supérieure se fait tout de suite, avec une remise pour les jours déjà payés. Une formule inférieure s'applique à l'échéance.</dd>
+    </dl>
+</section>
+{% endblock %}

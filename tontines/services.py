@@ -95,6 +95,9 @@ def log(tontine, actor, action, message):
 
 @transaction.atomic
 def create_tontine(user, **fields):
+    from billing.services import check_can_create_tontine
+
+    check_can_create_tontine(user)
     tontine = Tontine.objects.create(created_by=user, **fields)
     # L'organisateur participe à sa tontine, en tant que collecteur.
     Participation.objects.create(
@@ -220,6 +223,9 @@ def add_member(tontine, actor, new_user):
     participation = tontine.participations.filter(user=new_user).first()
     if participation and participation.status == Participation.Status.ACTIVE:
         raise ValidationError(f"{new_user.username} fait déjà partie de cette tontine.")
+    from billing.services import check_can_add_member
+
+    check_can_add_member(tontine)
     if participation:
         participation.status = Participation.Status.ACTIVE
         participation.role = Participation.Role.MEMBER

@@ -52,6 +52,13 @@ monde, administrateurs compris.
 | `ADMIN` | plateforme | Gère toutes les tontines |
 | `AUDITOR` | plateforme | Voit toutes les tontines, en lecture seule |
 
+## Abonnements
+
+Quatre formules (Gratuit, Standard, Premium, Professionnel) limitent la
+taille des tontines et leur nombre. Paiement par FedaPay (Mobile Money,
+cartes), fermé tant que les clés ne sont pas configurées. Tout est décrit
+dans [PAIEMENTS.md](PAIEMENTS.md).
+
 ## Installation locale
 
 Prérequis : Python 3.12+, Node.js 22+, PostgreSQL 14+.

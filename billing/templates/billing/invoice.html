@@ -1,0 +1,31 @@
+{% load coti %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+    {% include "_head.html" %}
+    <title>Justificatif {{ invoice.number }} — CotiTrack</title>
+</head>
+<body class="invoice-page">
+<main class="invoice">
+    <div class="invoice-head">
+        <span class="brand">{% include "_brand.html" %}</span>
+        <div><h1>Justificatif de paiement</h1><p class="num">{{ invoice.number }}</p></div>
+    </div>
+    <dl class="facts">
+        <div><dt>Émis le</dt><dd>{{ invoice.issued_at|date:"j F Y" }}</dd></div>
+        <div><dt>Compte</dt><dd>{{ invoice.user.get_full_name|default:invoice.user.username }}{% if invoice.user.email %}<br>{{ invoice.user.email }}{% endif %}</dd></div>
+        <div><dt>Référence du paiement</dt><dd>{{ invoice.payment.reference }}</dd></div>
+        <div><dt>Payé via</dt><dd>{{ invoice.payment.provider.name }}{% if invoice.payment.provider_transaction_id %}, transaction n° {{ invoice.payment.provider_transaction_id }}{% endif %}</dd></div>
+        <div><dt>Confirmé le</dt><dd>{{ invoice.payment.confirmed_at|date:"j F Y, H:i" }}</dd></div>
+    </dl>
+    <table class="summary">
+        <tr><th scope="row">Abonnement CotiTrack {{ invoice.plan_name }}<div class="meta">Du {{ invoice.period_start|date:"j F Y" }} au {{ invoice.period_end|date:"j F Y" }}</div></th><td class="num">{{ invoice.amount|money:"FCFA" }}</td></tr>
+        <tr class="total"><th scope="row">Total payé</th><td class="num">{{ invoice.amount|money:"FCFA" }}</td></tr>
+    </table>
+    <p class="meta">Ce paiement rémunère le service CotiTrack. Il est indépendant des cotisations des tontines, que CotiTrack ne détient jamais.</p>
+    <div class="actions no-print">
+        <button class="btn" type="button" onclick="window.print()">Imprimer ou enregistrer en PDF</button>
+        <a class="btn btn-secondary" href="{% url 'subscription' %}">Retour</a>
+    </div>
+</main>
+</body>
+</html>

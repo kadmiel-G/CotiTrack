@@ -10,6 +10,7 @@ import type { AuthUser } from '../common/current-user.js';
 
 interface JwtPayload {
   sub: string | number;
+  purpose?: string;
 }
 
 /**
@@ -24,12 +25,10 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context
-      .switchToHttp()
-      .getRequest<{
-        headers: Record<string, string | undefined>;
-        user?: AuthUser;
-      }>();
+    const request = context.switchToHttp().getRequest<{
+      headers: Record<string, string | undefined>;
+      user?: AuthUser;
+    }>();
     const header = request.headers.authorization ?? '';
     const [scheme, token] = header.split(' ');
     if (scheme !== 'Bearer' || !token) {
@@ -41,6 +40,11 @@ export class JwtAuthGuard implements CanActivate {
       payload = await this.jwtService.verifyAsync<JwtPayload>(token);
     } catch {
       throw new UnauthorizedException('Jeton d’accès invalide ou expiré.');
+    }
+
+    // Un jeton à usage spécial (paiement) n'ouvre jamais l'accès à l'API.
+    if (payload.purpose !== undefined) {
+      throw new UnauthorizedException('Jeton d’accès invalide.');
     }
 
     let userId: bigint;

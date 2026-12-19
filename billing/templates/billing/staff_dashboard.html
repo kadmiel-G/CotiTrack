@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Abonnements et paiements{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Abonnements et paiements</h1>
+        <p>Paiement en ligne : {% if payments_available %}<span class="badge badge-success">ouvert ({{ provider.get_environment_display }})</span>{% else %}<span class="badge badge-warning">fermé</span>{% endif %}</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-secondary" href="{% url 'admin:billing_subscriptionplan_changelist' %}">Prix, limites et contenus</a>
+        <a class="btn btn-quiet" href="{% url 'admin:billing_billingauditlog_changelist' %}">Journal d'administration</a>
+    </div>
+</div>
+
+<div class="stats">
+    <div class="stat"><div class="label">Abonnements payants actifs</div><div class="value">{{ active_paid }}</div></div>
+    <div class="stat"><div class="label">Expirés</div><div class="value">{{ expired }}</div></div>
+    <div class="stat"><div class="label">Revenus du mois</div><div class="value is-gold num">{{ revenue_month|money:"FCFA" }}</div></div>
+    <div class="stat"><div class="label">Conversion</div><div class="value">{{ conversion }} %</div></div>
+</div>
+
+<div class="grid grid-2">
+<section class="card">
+    <div class="card-header"><h2>Revenus par mois</h2><span class="meta">Total : {{ revenue_total|money:"FCFA" }}</span></div>
+    {% if by_month %}
+    <table class="table stack">
+        <thead><tr><th>Mois</th><th>Paiements</th><th>Montant</th></tr></thead>
+        <tbody>{% for row in by_month %}<tr><td data-label="Mois">{{ row.month|date:"F Y" }}</td><td data-label="Paiements" class="num">{{ row.count }}</td><td data-label="Montant" class="num">{{ row.total|money:"FCFA" }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p class="empty">Aucun paiement confirmé pour l'instant.</p>{% endif %}
+</section>
+<section class="card">
+    <div class="card-header"><h2>Conversion</h2></div>
+    <dl class="facts">
+        <div><dt>Comptes ayant payé au moins une fois</dt><dd>{{ paying_users }} sur {{ total_users }}</dd></div>
+        <div><dt>Tentatives de paiement</dt><dd>{{ attempts }}, dont {{ success_rate }} % réussies</dd></div>
+        <div><dt>Suspendus</dt><dd>{{ suspended }}</dd></div>
+        {% for row in by_plan %}<div><dt>En {{ row.plan__name }}</dt><dd>{{ row.count }}</dd></div>{% endfor %}
+    </dl>
+</section>
+</div>
+
+<section class="card">
+    <div class="card-header"><h2>Abonnements</h2></div>
+    <form method="get" class="inline filters">
+        <input type="search" name="q" value="{{ query }}" placeholder="Nom d'utilisateur ou e-mail" aria-label="Rechercher un compte">
+        <select name="statut" class="select-sm" aria-label="Statut">
+            <option value="">Tous les statuts</option>
+            {% for value, label in statuses %}<option value="{{ value }}" {% if value == status_filter %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-secondary btn-sm" type="submit">Filtrer</button>
+    </form>
+    <table class="table stack">
+        <thead><tr><th>Compte</th><th>Formule</th><th>Statut</th><th>Échéance</th><th>Action</th></tr></thead>
+        <tbody>
+        {% for s in subscriptions %}
+        <tr>
+            <td data-label="Compte">{{ s.user.username }}</td>
+            <td data-label="Formule">{{ s.plan.name }}</td>
+            <td data-label="Statut">{{ s.get_status_display }}{% if s.suspended_reason %}<div class="meta">{{ s.suspended_reason }}</div>{% endif %}</td>
+            <td data-label="Échéance">{{ s.current_period_end|date:"j M Y"|default:"—" }}</td>
+            <td data-label="Action">
+                {% if s.status == "SUSPENDED" %}
+                <form method="post" action="{% url 'billing_unsuspend' s.pk %}">{% csrf_token %}<button class="btn btn-secondary btn-sm" type="submit">Lever la suspension</button></form>
+                {% else %}
+                <details class="suspend">
+                    <summary class="btn btn-quiet btn-sm">Suspendre</summary>
+                    <form method="post" action="{% url 'billing_suspend' s.pk %}" class="suspend-form">{% csrf_token %}
+                        <label for="reason-{{ s.pk }}">Motif (enregistré dans le journal)</label>
+                        <input type="text" id="reason-{{ s.pk }}" name="reason" required minlength="5" maxlength="255">
+                        <button class="btn btn-danger btn-sm" type="submit">Confirmer la suspension</button>
+                    </form>
+                </details>
+                {% endif %}
+            </td>
+        </tr>
+        {% empty %}<tr><td colspan="5"><p class="empty">Aucun abonnement ne correspond.</p></td></tr>{% endfor %}
+        </tbody>
+    </table>
+</section>
+
+<div class="grid grid-2">
+<section class="card">
+    <div class="card-header"><h2>Paiements échoués</h2><a href="{% url 'admin:billing_payment_changelist' %}?status__exact=FAILED">Tout voir</a></div>
+    <ul class="list">
+        {% for p in failed %}<li><div class="grow"><strong>{{ p.user.username }}</strong>, {{ p.plan.name }}, {{ p.amount|money:"FCFA" }}<div class="meta">{{ p.created_at|date:"j M Y, H:i" }}, {{ p.reference }}{% if p.failure_reason %} : {{ p.failure_reason }}{% endif %}</div></div><span class="badge badge-danger">{{ p.get_status_display }}</span></li>
+        {% empty %}<li><p class="empty">Aucun paiement échoué.</p></li>{% endfor %}
+    </ul>
+</section>
+<section class="card">
+    <div class="card-header"><h2>Dernières transactions</h2><a href="{% url 'admin:billing_payment_changelist' %}">Tout voir</a></div>
+    <ul class="list">
+        {% for p in recent_payments %}<li><div class="grow"><strong>{{ p.user.username }}</strong>, {{ p.plan.name }}, {{ p.amount|money:"FCFA" }}<div class="meta">{{ p.created_at|date:"j M Y, H:i" }}, {{ p.reference }}</div></div><span class="badge {% if p.status == 'SUCCEEDED' %}badge-success{% elif p.status == 'PENDING' %}badge-warning{% else %}badge-danger{% endif %}">{{ p.get_status_display }}</span></li>
+        {% empty %}<li><p class="empty">Aucune transaction.</p></li>{% endfor %}
+    </ul>
+</section>
+</div>
+{% endblock %}

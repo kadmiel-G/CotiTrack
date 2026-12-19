@@ -16,11 +16,12 @@
                     <a href="{% url 'dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
                     <a href="{% url 'tontine_list' %}" {% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' or name == 'tontine_audit' or name == 'tontine_edit' %}aria-current="page"{% endif %}>Tontines</a>
                     <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>Rejoindre</a>
-                    {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+                    <a href="{% url 'subscription' %}" {% if name == 'subscription' or name == 'plans' or name == 'plan_choose' %}aria-current="page"{% endif %}>Abonnement</a>
+                    {% if user.is_staff %}<a href="{% url 'billing_admin' %}" {% if name == 'billing_admin' %}aria-current="page"{% endif %}>Admin</a>{% endif %}
                 </nav>
                 {% endwith %}
                 <div class="account">
-                    <span class="avatar" title="{{ user.username }}" aria-hidden="true">{{ user.username|slice:":2"|upper }}</span>
+                    <a class="avatar" href="{% url 'subscription' %}" title="Mon compte et mon abonnement" aria-label="Mon abonnement">{{ user.username|slice:":2"|upper }}</a>
                     <form method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-quiet btn-sm">Se déconnecter</button>

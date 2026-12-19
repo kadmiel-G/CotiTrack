@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Passer en {{ target.name }}{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'plans' %}">Toutes les formules</a>
+<div class="page-head"><div>
+    <h1>{% if q.kind == "RENEW" and q.current.pk == target.pk %}Renouveler {{ target.name }}{% else %}Passer en {{ target.name }}{% endif %}</h1>
+    <p>Formule actuelle : {{ q.current.name }}.</p>
+</div></div>
+
+<div class="grid grid-2">
+<section class="card">
+    {% if q.action == "pay" %}
+        <h2>Récapitulatif</h2>
+        <table class="summary">
+            <tr><th scope="row">{{ target.name }}, {{ period_days }} jours</th><td class="num">{{ target.price_monthly|money:"FCFA" }}</td></tr>
+            {% if q.credit %}<tr><th scope="row">Jours restants de {{ q.current.name }}</th><td class="num">− {{ q.credit|money:"FCFA" }}</td></tr>{% endif %}
+            <tr class="total"><th scope="row">À payer</th><td class="num">{{ q.amount|money:"FCFA" }}</td></tr>
+        </table>
+        <p class="meta">
+            {% if q.kind == "RENEW" and q.current.pk == target.pk %}Les {{ period_days }} jours s'ajoutent à ta date d'échéance actuelle.
+            {% else %}La formule démarre dès que {{ provider.name|default:"le prestataire" }} confirme le paiement, pour {{ period_days }} jours.{% endif %}
+            Paiement unique, pas de prélèvement automatique.
+        </p>
+        {% if payments_available and token %}
+            <form method="post" action="{{ checkout_url }}">
+                <input type="hidden" name="token" value="{{ token }}">
+                <button type="submit" class="btn btn-block">Payer {{ q.amount|money:"FCFA" }}</button>
+            </form>
+            <p class="form-note">Tu vas être redirigé vers la page sécurisée de {{ provider.name }}{% if provider.method_list %} ({{ provider.method_list|join:", " }}){% endif %}. Ta formule change seulement quand le paiement est confirmé.</p>
+        {% else %}
+            <div class="notice notice-info">Le paiement en ligne n'est pas encore ouvert. Ta formule actuelle reste active, rien n'est facturé.</div>
+            <button class="btn btn-block" disabled>Paiement bientôt disponible</button>
+        {% endif %}
+    {% elif q.action == "schedule" %}
+        <h2>Changement à l'échéance</h2>
+        <p>Tu gardes {{ q.current.name }} jusqu'au {{ q.sub.current_period_end|date:"j F Y" }}. Ensuite, tu pourras renouveler en {{ target.name }} pour {{ target.price_monthly|money:"FCFA" }} par mois.</p>
+        <form method="post">{% csrf_token %}<button class="btn btn-block" type="submit">Prévoir le passage en {{ target.name }}</button></form>
+    {% elif q.action == "free" %}
+        <h2>Revenir en Gratuit</h2>
+        <p>Tu gardes {{ q.current.name }} jusqu'au {{ q.sub.current_period_end|date:"j F Y" }}, puis tu passes en Gratuit. Rien n'est supprimé.</p>
+        <form method="post">{% csrf_token %}<button class="btn btn-danger btn-block" type="submit">Arrêter {{ q.current.name }} à l'échéance</button></form>
+    {% else %}
+        <h2>Aucun changement</h2>
+        <p>{{ q.reason }}</p>
+        <a class="btn btn-secondary" href="{% url 'subscription' %}">Retour à mon abonnement</a>
+    {% endif %}
+</section>
+
+<section class="card">
+    <h2>Avec {{ target.name }}</h2>
+    {% include "billing/_usage.html" with usage=usage %}
+    {% if usage.open_limit and usage.open_count > usage.open_limit %}
+    <p class="notice">Tu as plus de tontines en cours que {{ target.name }} n'en permet. Elles restent intactes, mais tu ne pourras pas en créer de nouvelle.</p>
+    {% endif %}
+</section>
+</div>
+{% endblock %}

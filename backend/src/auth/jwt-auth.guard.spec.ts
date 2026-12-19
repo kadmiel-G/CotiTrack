@@ -77,4 +77,13 @@ describe('JwtAuthGuard', () => {
       guard.canActivate(context(`Bearer ${token}`).ctx),
     ).rejects.toThrow(UnauthorizedException);
   });
+
+  it('refuse un jeton de paiement utilisé comme jeton d’accès', async () => {
+    const guard = new JwtAuthGuard(jwt, prismaReturning(activeUser));
+    const token = await jwt.signAsync({ sub: '7', purpose: 'checkout' });
+    const { ctx } = context(`Bearer ${token}`);
+    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
 });

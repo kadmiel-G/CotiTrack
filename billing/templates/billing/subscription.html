@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Mon abonnement{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Mon abonnement</h1>
+        <p>La formule de ton compte s'applique à toutes les tontines que tu organises.</p>
+    </div>
+    <div class="actions"><a class="btn" href="{% url 'plans' %}">{% if plan.is_free %}Voir les formules{% else %}Changer de formule{% endif %}</a></div>
+</div>
+
+{% if returned %}
+    {% if returned.status == "SUCCEEDED" %}<div class="notice notice-success">Paiement {{ returned.reference }} confirmé. Ta formule {{ returned.plan.name }} est active.</div>
+    {% elif returned.status == "PENDING" %}<div class="notice notice-info">Paiement {{ returned.reference }} en attente de confirmation par le prestataire. Recharge cette page dans quelques instants : ta formule change seulement après confirmation.</div>
+    {% else %}<div class="notice notice-danger">Le paiement {{ returned.reference }} n'a pas abouti{% if returned.failure_reason %} : {{ returned.failure_reason }}{% endif %}. Aucune somme n'a été débitée pour CotiTrack. Tu peux réessayer.</div>{% endif %}
+{% elif unavailable %}<div class="notice notice-info">Le paiement en ligne n'est pas encore ouvert. Rien n'a été facturé.</div>
+{% elif provider_error %}<div class="notice notice-danger">Le prestataire de paiement n'a pas répondu. Rien n'a été facturé : réessaie dans quelques minutes.</div>{% endif %}
+
+<div class="grid grid-2">
+<section class="card sub-card">
+    <div class="card-header">
+        <h2>Formule {{ plan.name }}</h2>
+        {% if status_code == "ACTIVE" %}<span class="badge badge-success">{{ status_label }}</span>
+        {% elif status_code == "PENDING" or status_code == "GRACE" or status_code == "CANCELLED" %}<span class="badge badge-warning">{{ status_label }}</span>
+        {% else %}<span class="badge badge-danger">{{ status_label }}</span>{% endif %}
+    </div>
+    <p class="sub-price">{% if plan.is_free %}0 FCFA, sans échéance{% else %}<span class="num">{{ plan.price_monthly|money:"FCFA" }}</span> par mois{% endif %}</p>
+    <dl class="facts">
+        {% if not plan.is_free %}
+        <div><dt>{% if sub.status == "CANCELLED" %}Se termine le{% else %}Échéance{% endif %}</dt><dd>{{ sub.current_period_end|date:"j F Y" }}</dd></div>
+        {% if in_grace %}<div><dt>Fin de la période de grâce</dt><dd>{{ grace_end|date:"j F Y" }}</dd></div>{% endif %}
+        {% endif %}
+        {% if sub.scheduled_plan %}<div><dt>Prévu à l'échéance</dt><dd>Passage en {{ sub.scheduled_plan.name }}</dd></div>{% endif %}
+        {% if sub.status == "SUSPENDED" %}<div><dt>Motif</dt><dd>{{ sub.suspended_reason }}</dd></div>{% endif %}
+        {% if sub.status == "EXPIRED" %}<div><dt>Situation</dt><dd>Ta formule payante a expiré. Tes tontines sont intactes.</dd></div>{% endif %}
+    </dl>
+    {% if not plan.is_free %}
+    <div class="actions">
+        {% if not sub.scheduled_plan and sub.status != "CANCELLED" %}<a class="btn" href="{% url 'plan_choose' plan.code|lower %}">Renouveler</a>{% endif %}
+        {% if sub.scheduled_plan %}<form method="post" action="{% url 'subscription_cancel_change' %}">{% csrf_token %}<button class="btn btn-secondary" type="submit">Garder {{ plan.name }}</button></form>{% endif %}
+        {% if sub.status == "CANCELLED" %}
+            <form method="post" action="{% url 'subscription_resume' %}">{% csrf_token %}<button class="btn btn-secondary" type="submit">Continuer {{ plan.name }}</button></form>
+        {% elif sub.status == "ACTIVE" or sub.status == "PAYMENT_FAILED" %}
+            <form method="post" action="{% url 'subscription_stop' %}">{% csrf_token %}<button class="btn btn-quiet" type="submit">Arrêter à l'échéance</button></form>
+        {% endif %}
+    </div>
+    <p class="meta">Pas de prélèvement automatique : tu renouvelles toi-même, par Mobile Money ou carte.</p>
+    {% endif %}
+</section>
+
+<section class="card">
+    <div class="card-header"><h2>Utilisation</h2></div>
+    {% include "billing/_usage.html" with usage=usage %}
+</section>
+</div>
+
+<section class="card">
+    <div class="card-header"><h2>Paiements</h2></div>
+    {% if payments %}
+    <table class="table stack">
+        <thead><tr><th>Date</th><th>Formule</th><th>Montant</th><th>Statut</th><th>Justificatif</th></tr></thead>
+        <tbody>
+        {% for p in payments %}
+        <tr>
+            <td data-label="Date">{{ p.created_at|date:"j M Y, H:i" }}<div class="meta">{{ p.reference }}</div></td>
+            <td data-label="Formule">{{ p.plan.name }} <span class="meta">({{ p.get_kind_display|lower }})</span></td>
+            <td data-label="Montant" class="num">{{ p.amount|money:"FCFA" }}</td>
+            <td data-label="Statut">
+                {% if p.status == "SUCCEEDED" %}<span class="badge badge-success">Réussi</span>
+                {% elif p.status == "PENDING" %}<span class="badge badge-warning">En attente</span>
+                {% else %}<span class="badge badge-danger">{{ p.get_status_display }}</span>{% endif %}
+            </td>
+            <td data-label="Justificatif">{% if p.invoice %}<a href="{% url 'invoice' p.invoice.number %}">{{ p.invoice.number }}</a>{% else %}<span class="meta">—</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">Aucun paiement pour l'instant. {% if plan.is_free %}<a href="{% url 'plans' %}">Compare les formules</a> si tes groupes grandissent.{% endif %}</p>
+    {% endif %}
+</section>
+
+{% if history %}
+<section class="card">
+    <div class="card-header"><h2>Historique de l'abonnement</h2></div>
+    <ul class="list">
+        {% for h in history %}
+        <li><div class="grow"><strong>{{ h.get_action_display }}</strong>{% if h.to_plan and h.action != "CREATED" %} : {{ h.to_plan.name }}{% endif %}
+            <div class="meta">{{ h.created_at|date:"j F Y, H:i" }}{% if h.actor and h.actor != user %}, par l'équipe CotiTrack{% endif %}{% if h.note %}. {{ h.note }}{% endif %}</div></div></li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+{% endblock %}

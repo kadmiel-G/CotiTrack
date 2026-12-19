@@ -1,0 +1,12 @@
+<div class="meter">
+    <div class="meter-label"><span>Tontines en cours</span><span class="num">{{ usage.open_count }}{% if usage.open_limit %} / {{ usage.open_limit }}{% else %} (illimité){% endif %}</span></div>
+    {% if usage.open_limit %}<div class="progress{% if usage.open_percent >= 100 %} is-full{% endif %}" role="progressbar" aria-label="Tontines en cours" aria-valuemin="0" aria-valuemax="{{ usage.open_limit }}" aria-valuenow="{{ usage.open_count }}"><span style="width: {{ usage.open_percent }}%"></span></div>{% endif %}
+</div>
+{% for row in usage.tontines %}
+<div class="meter">
+    <div class="meter-label"><span>{{ row.tontine.name }}</span><span class="num">{{ row.members }} / {{ row.limit }} membres</span></div>
+    <div class="progress{% if row.percent >= 100 %} is-full{% endif %}" role="progressbar" aria-label="Membres de {{ row.tontine.name }}" aria-valuemin="0" aria-valuemax="{{ row.limit }}" aria-valuenow="{{ row.members }}"><span style="width: {{ row.percent }}%"></span></div>
+</div>
+{% empty %}
+<p class="meta">Tu n'organises aucune tontine en cours pour l'instant.</p>
+{% endfor %}
