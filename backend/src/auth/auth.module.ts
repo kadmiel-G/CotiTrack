@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PrismaModule } from '../prisma.module.js';
 import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
+import { JwtAuthGuard } from './jwt-auth.guard.js';
 
 @Module({
   imports: [
@@ -11,8 +12,10 @@ import { AuthController } from './auth.controller.js';
       useFactory: () => {
         const secret = process.env.JWT_SECRET;
 
-        if (!secret) {
-          throw new Error('La variable JWT_SECRET est absente.');
+        if (!secret || secret.length < 32) {
+          throw new Error(
+            'JWT_SECRET doit être défini et faire au moins 32 caractères.',
+          );
         }
 
         return {
@@ -24,8 +27,8 @@ import { AuthController } from './auth.controller.js';
       },
     }),
   ],
-  providers: [AuthService],
-  exports: [AuthService, JwtModule],
+  providers: [AuthService, JwtAuthGuard],
+  exports: [AuthService, JwtModule, JwtAuthGuard],
   controllers: [AuthController],
 })
 export class AuthModule {}

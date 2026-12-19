@@ -11,4 +11,4 @@ backend/dist/
 backend/coverage/
 backend/.env
 backend/.env.*
-backend/.env.example
+backend/.env.examplestaticfiles/

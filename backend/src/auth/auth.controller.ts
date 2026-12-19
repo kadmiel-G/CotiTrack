@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -19,9 +18,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(
-    @Body() body: { username: string; password: string },
-  ) {
+  async login(@Body() body: { username: string; password: string }) {
     const username = body?.username?.trim();
     const password = body?.password;
 
@@ -34,17 +31,16 @@ export class AuthController {
       throw new UnauthorizedException('Identifiants invalides.');
     }
 
-    const user = await this.authService.validateUser(
-      username,
-      password,
-    );
+    const user = await this.authService.validateUser(username, password);
 
     if (!user) {
       throw new UnauthorizedException('Identifiants invalides.');
     }
 
+    // BigInt n'est pas sérialisable en JSON : l'identifiant voyage en chaîne
+    // dans le jeton, et en nombre dans la réponse.
     const accessToken = await this.jwtService.signAsync({
-      sub: user.id,
+      sub: user.id.toString(),
       username: user.username,
       role: user.role,
     });
@@ -53,8 +49,16 @@ export class AuthController {
       access_token: accessToken,
       token_type: 'Bearer',
       expires_in: 900,
-      user,
+      user: {
+        id: Number(user.id),
+        username: user.username,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        email: user.email,
+        role: user.role,
+        is_staff: user.is_staff,
+        is_superuser: user.is_superuser,
+      },
     };
   }
 }
-

@@ -1,4 +1,3 @@
-
 import { Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma.service.js';
@@ -33,19 +32,13 @@ export class AuthService {
 
     try {
       if (user.password.startsWith('pbkdf2_sha256$')) {
-        passwordIsValid = await verifyDjangoPassword(
-          password,
-          user.password,
-        );
+        passwordIsValid = await verifyDjangoPassword(password, user.password);
       } else if (
         user.password.startsWith('$argon2id$') ||
         user.password.startsWith('$argon2i$') ||
         user.password.startsWith('$argon2d$')
       ) {
-        passwordIsValid = await argon2.verify(
-          user.password,
-          password,
-        );
+        passwordIsValid = await argon2.verify(user.password, password);
       }
     } catch {
       passwordIsValid = false;
@@ -60,5 +53,3 @@ export class AuthService {
     return safeUser;
   }
 }
-
-
