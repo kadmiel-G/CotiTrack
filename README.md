@@ -98,7 +98,7 @@ Pour un autre hébergeur, voici les étapes générales :
      `python -c "from django.core.management.utils import get_random_secret_key as g; print(g())"`
    - `DJANGO_ALLOWED_HOSTS=cotitrack.example.com`
    - `DJANGO_CSRF_TRUSTED_ORIGINS=https://cotitrack.example.com`
-   - `DB_*` : base PostgreSQL de production
+   - `DATABASE_URL` (ou les variables `DB_*`) : base PostgreSQL de production
    - `JWT_SECRET` : 32 caractères aléatoires au minimum, par exemple `openssl rand -base64 48`
    - `CORS_ORIGINS` : origines autorisées à appeler l'API
 2. **Django** (ex. Render, Railway, VPS) :

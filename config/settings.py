@@ -7,6 +7,7 @@ Voir .env.example pour la liste complète.
 """
 
 import os
+from urllib.parse import unquote, urlsplit
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
@@ -94,14 +95,33 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
+def database_from_env():
+    """DATABASE_URL (Render, Railway...) en priorité, sinon les variables DB_*."""
+    url = os.getenv("DATABASE_URL")
+    if url:
+        parts = urlsplit(url)
+        if parts.scheme not in ("postgres", "postgresql"):
+            raise ImproperlyConfigured("DATABASE_URL doit être une URL postgresql://")
+        return {
+            "NAME": unquote(parts.path.lstrip("/")),
+            "USER": unquote(parts.username or ""),
+            "PASSWORD": unquote(parts.password or ""),
+            "HOST": parts.hostname or "localhost",
+            "PORT": str(parts.port or 5432),
+        }
+    return {
         "NAME": os.getenv("DB_NAME"),
         "USER": os.getenv("DB_USER"),
         "PASSWORD": os.getenv("DB_PASSWORD"),
         "HOST": os.getenv("DB_HOST", "localhost"),
         "PORT": os.getenv("DB_PORT", "5432"),
+    }
+
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        **database_from_env(),
         "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
     }
 }

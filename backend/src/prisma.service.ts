@@ -1,6 +1,7 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { databaseUrl } from './common/database-url.js';
 
 @Injectable()
 export class PrismaService
@@ -8,17 +9,7 @@ export class PrismaService
   implements OnModuleInit, OnModuleDestroy
 {
   constructor() {
-    const { DB_NAME, DB_USER, DB_PASSWORD, DB_HOST, DB_PORT } = process.env;
-
-    if (!DB_NAME || !DB_USER || !DB_PASSWORD || !DB_HOST || !DB_PORT) {
-      throw new Error('Configuration PostgreSQL incomplète.');
-    }
-
-    const connectionString = new URL(
-      `postgresql://${encodeURIComponent(DB_USER)}:${encodeURIComponent(DB_PASSWORD)}@${DB_HOST}:${DB_PORT}/${encodeURIComponent(DB_NAME)}`,
-    ).toString();
-
-    const adapter = new PrismaPg({ connectionString });
+    const adapter = new PrismaPg({ connectionString: databaseUrl() });
 
     super({ adapter });
   }

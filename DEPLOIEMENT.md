@@ -65,10 +65,13 @@ migrations du site. Dans ce cas, relance simplement l'API depuis Render
 Le Blueprint utilise les offres **gratuites** pour que tu puisses tester sans
 payer. Elles conviennent à une démonstration, pas à une utilisation réelle :
 
-- Un service web gratuit **se met en veille** après une période sans visite : la
-  visite suivante attend son réveil, qui peut prendre près d'une minute.
-- La base PostgreSQL gratuite est **temporaire**, et Render la supprime après un
-  délai : vérifie la durée exacte sur sa page de tarifs.
+- Un service web gratuit **se met en veille** après 15 minutes sans visite : la
+  visite suivante attend son réveil, qui prend environ une minute.
+- La base PostgreSQL gratuite **expire 30 jours après sa création**. Elle devient
+  alors inaccessible, et Render la **supprime avec toutes ses données** 14 jours
+  plus tard si tu ne passes pas à une offre payante.
+- Un seul compte Render ne peut avoir qu'**une seule base gratuite** à la fois, et
+  les services gratuits partagent 750 heures d'exécution par mois.
 
 Pour de vrais membres, passe au minimum la **base** et le **site** sur une offre
 payante (dans `render.yaml`, change `plan: free`, ou fais-le dans le tableau de
