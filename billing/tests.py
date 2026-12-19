@@ -62,6 +62,7 @@ class SeedTests(TestCase):
         self.assertEqual(plan("STANDARD").price_monthly, 1500)
         self.assertEqual(plan("PRO").max_members_per_tontine, 300)
         self.assertIsNone(plan("PRO").max_active_tontines)
+        self.assertEqual(plan("FREE").max_active_tontines, 3)
         self.assertFalse(PaymentProvider.objects.get(code="fedapay").is_enabled)
 
 
@@ -69,10 +70,11 @@ class LimitTests(TestCase):
     def setUp(self):
         self.org = make_user("org")
 
-    def test_free_plan_allows_one_open_tontine(self):
-        new_tontine(self.org)
-        with self.assertRaisesMessage(ValidationError, "formule Gratuit permet 1 tontine"):
-            new_tontine(self.org, "Deuxième")
+    def test_free_plan_allows_three_open_tontines(self):
+        for name in ("Une", "Deux", "Trois"):
+            new_tontine(self.org, name)
+        with self.assertRaisesMessage(ValidationError, "formule Gratuit permet 3 tontines"):
+            new_tontine(self.org, "Quatre")
 
     def test_finished_tontines_do_not_count(self):
         t = new_tontine(self.org)
@@ -91,17 +93,19 @@ class LimitTests(TestCase):
             tontine_services.join_by_code(late, t.invite_code)
 
     def test_paid_plan_raises_limits(self):
-        new_tontine(self.org)
+        for name in ("Une", "Deux", "Trois"):
+            new_tontine(self.org, name)
         confirmed_payment(self.org, "STANDARD")
-        new_tontine(self.org, "Deuxième")
+        new_tontine(self.org, "Quatre")
         self.assertEqual(services.effective_plan(self.org).code, "STANDARD")
 
     def test_limits_from_admin_are_applied_without_code_change(self):
         p = plan("FREE")
-        p.max_active_tontines = 2
+        p.max_active_tontines = 1
         p.save()
         new_tontine(self.org)
-        new_tontine(self.org, "Deuxième")
+        with self.assertRaisesMessage(ValidationError, "formule Gratuit permet 1 tontine"):
+            new_tontine(self.org, "Deuxième")
 
 
 class ActivationTests(TestCase):
@@ -273,13 +277,14 @@ class ViewTests(TestCase):
         self.assertContains(self.client.get(reverse("billing_admin")), "Revenus du mois")
 
     def test_limit_message_on_create_form(self):
-        new_tontine(self.user)
+        for name in ("Une", "Deux", "Trois"):
+            new_tontine(self.user, name)
         self.client.force_login(self.user)
         resp = self.client.post(reverse("tontine_create"), {
             "name": "Deux", "contribution_amount": "1000", "currency": "XOF",
             "frequency": "MENSUELLE", "start_date": timezone.localdate().isoformat(),
         })
-        self.assertContains(resp, "formule Gratuit permet 1 tontine")
+        self.assertContains(resp, "formule Gratuit permet 3 tontines")
 
 
 class AdminAuditTests(TestCase):
