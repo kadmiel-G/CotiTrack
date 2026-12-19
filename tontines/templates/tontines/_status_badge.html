@@ -1,0 +1,1 @@
+{% if tontine.status == "ACTIVE" %}<span class="badge badge-success">Active</span>{% elif tontine.status == "BROUILLON" %}<span class="badge badge-primary">Brouillon</span>{% elif tontine.status == "SUSPENDUE" %}<span class="badge badge-warning">Suspendue</span>{% else %}<span class="badge">{{ tontine.get_status_display }}</span>{% endif %}

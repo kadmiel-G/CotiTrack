@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Journal — {{ tontine.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'tontine_detail' tontine.pk %}">← {{ tontine.name }}</a></p>
+<div class="page-head"><div><h1>Journal d'audit</h1><p class="muted">Chaque action est enregistrée avec son auteur et sa date. Ce journal ne peut être ni modifié ni effacé.</p></div></div>
+<section class="card">{% include "tontines/_timeline.html" with logs=logs %}</section>
+{% endblock %}

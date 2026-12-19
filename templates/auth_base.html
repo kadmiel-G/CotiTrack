@@ -1,0 +1,30 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#087ef5">
+    <title>{% block title %}{% endblock %} — CotiTrack</title>
+    <link rel="stylesheet" href="{% static 'css/cotitrack.css' %}">
+</head>
+<body>
+<div class="auth-page">
+    <main class="auth-card">
+        <section class="auth-side">
+            <a class="brand" href="{% url 'home' %}">Coti<span>Track</span></a>
+            <div class="eyebrow">BIENVENUE DANS COTITRACK</div>
+            <h1>La confiance commence par une information claire.</h1>
+            <p class="intro">Rejoins ta tontine et garde une trace simple de chaque cotisation.</p>
+            <div class="quote">
+                « On sait qui a enregistré quoi, quand, et ce qui a été confirmé. »
+                <small>— Principe CotiTrack</small>
+            </div>
+        </section>
+        <section class="auth-form">
+            {% block form %}{% endblock %}
+            <div class="security">🔒 Tes données sont protégées. Aucun argent n'est conservé par CotiTrack.</div>
+        </section>
+    </main>
+</div>
+</body>
+</html>
