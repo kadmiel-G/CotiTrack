@@ -4,6 +4,7 @@ __pycache__/
 db.sqlite3
 .env
 .env.*
+!.env.example
 *.sqlite3
 # Node.js / NestJS
 node_modules/
