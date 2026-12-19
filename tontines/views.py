@@ -87,7 +87,12 @@ def tontine_list(request):
 def tontine_create(request):
     form = TontineForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        tontine = services.create_tontine(request.user, **form.cleaned_data)
+        try:
+            tontine = services.create_tontine(request.user, **form.cleaned_data)
+        except ValidationError as exc:
+            for message in _errors(exc):
+                form.add_error(None, message)
+            return render(request, "tontines/tontine_form.html", {"form": form, "limit_reached": True})
         messages.success(
             request,
             f"Tontine créée. Partage le code {tontine.invite_code} pour inviter les membres.",

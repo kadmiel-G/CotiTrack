@@ -258,6 +258,8 @@ class ViewTests(Fixture):
         self.assertEqual(resp.status_code, 404)
 
     def test_full_flow_through_views(self):
+        # La formule Gratuit permet une tontine en cours : on termine celle du décor.
+        Tontine.objects.filter(pk=self.tontine.pk).update(status=Tontine.Status.COMPLETED)
         self.client.force_login(self.org)
         resp = self.client.post(reverse("tontine_create"), {
             "name": "Tontine des amies", "description": "", "contribution_amount": "5000",

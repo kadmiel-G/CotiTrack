@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "django.contrib.humanize",
     "accounts",
     "tontines",
+    "billing",
 ]
 
 MIDDLEWARE = [
@@ -161,6 +162,14 @@ STORAGES = {
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# Abonnements : le paiement passe par l'API NestJS (module de paiement).
+# JWT_SECRET est le même secret que celui de l'API ; il signe le jeton qui
+# fixe la formule et le montant d'un paiement. Sans ces deux valeurs, la page
+# des formules indique que le paiement n'est pas encore disponible.
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+PAYMENTS_API_URL = os.getenv("PAYMENTS_API_URL", "").rstrip("/")
 
 
 # Sécurité en production

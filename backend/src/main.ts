@@ -7,7 +7,8 @@ const { NestFactory } = await import('@nestjs/core');
 const { AppModule } = await import('./app.module.js');
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody : la signature des webhooks se vérifie sur le corps exact reçu.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.setGlobalPrefix('api');
   const origins = (process.env.CORS_ORIGINS ?? '')
     .split(',')
