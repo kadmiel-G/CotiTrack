@@ -397,7 +397,8 @@ details[open] summary { margin-bottom: 12px; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* Très petits écrans : la barre publique garde seulement le bouton principal. */
-@media (max-width: 380px) {
+/* Sur mobile, la barre publique garde seulement le bouton principal :
+   « Se connecter » est déjà proposé dans la page et en bas du formulaire. */
+@media (max-width: 759px) {
   .nav a:not(.btn) { display: none; }
 }
