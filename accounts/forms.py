@@ -1,5 +1,5 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, UserCreationForm
 
 from .models import User
 
@@ -33,3 +33,19 @@ class SignUpForm(UserCreationForm):
         if commit:
             user.save()
         return user
+
+
+class LoginForm(AuthenticationForm):
+    """Connexion par nom d'utilisateur ou adresse e-mail."""
+
+    error_messages = {
+        **AuthenticationForm.error_messages,
+        "invalid_login": "Identifiant ou mot de passe incorrect. Vérifie les deux, puis réessaie.",
+    }
+
+
+class ResetPasswordForm(PasswordResetForm):
+    """Envoie le lien de réinitialisation, en ignorant la casse de l'adresse."""
+
+    def get_users(self, email):
+        return super().get_users(email.strip())
