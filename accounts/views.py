@@ -1,17 +1,21 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
+from django.utils import timezone
 
 from .forms import LoginForm, ResetPasswordForm, SignUpForm
 
 
 def remember_device(request):
-    """« Rester connecté sur cet appareil » : session longue si la case est
+    """« Rester connecté sur cet appareil » : 48 heures au plus si la case est
     cochée, sinon fin de session à la fermeture du navigateur ou de l'app."""
     if request.POST.get("remember"):
-        request.session.set_expiry(settings.REMEMBER_ME_DAYS * 24 * 3600)
+        # Échéance fixe : 48 h après la connexion, sans prolongation.
+        request.session.set_expiry(timezone.now() + timedelta(hours=settings.REMEMBER_ME_HOURS))
     else:
         request.session.set_expiry(0)
 

@@ -102,5 +102,5 @@ la page explique simplement de contacter l'administrateur.
 | `EMAIL_USE_TLS` | `true` | Chiffrement de la connexion |
 | `DEFAULT_FROM_EMAIL` | `CotiTrack <contact@ton-domaine>` | Adresse d'expéditeur (validée chez le fournisseur) |
 
-« Rester connecté sur cet appareil » garde la session ouverte 90 jours ; la durée
-se change avec `REMEMBER_ME_DAYS`.
+« Rester connecté 48 h sur cet appareil » garde la session ouverte 48 heures au
+plus, puis il faut se reconnecter ; la durée se change avec `REMEMBER_ME_HOURS`.

@@ -144,8 +144,11 @@ AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",
 ]
 
-# « Rester connecté sur cet appareil » : durée de la session quand la case est cochée.
-REMEMBER_ME_DAYS = int(os.getenv("REMEMBER_ME_DAYS", "90"))
+# « Rester connecté sur cet appareil » : durée maximale de la session quand la
+# case est cochée (48 heures), qu'on utilise l'app ou non pendant ce temps.
+REMEMBER_ME_HOURS = int(os.getenv("REMEMBER_ME_HOURS", "48"))
+# Même plafond pour toutes les sessions, case cochée ou non.
+SESSION_COOKIE_AGE = REMEMBER_ME_HOURS * 3600
 
 # E-mails (mot de passe oublié). Sans EMAIL_HOST, l'envoi est désactivé
 # en production ; en local (DEBUG), les e-mails s'affichent dans la console.

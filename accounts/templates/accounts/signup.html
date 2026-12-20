@@ -18,7 +18,7 @@
         </div>
     {% endfor %}
     <div class="form-row">
-        <label class="check"><input type="checkbox" name="remember" value="1" {% if not form.is_bound or request.POST.remember %}checked{% endif %}> Rester connecté sur cet appareil</label>
+        <label class="check"><input type="checkbox" name="remember" value="1" {% if not form.is_bound or request.POST.remember %}checked{% endif %}> Rester connecté 48 h sur cet appareil</label>
     </div>
     <p class="form-hint">Garde bien ton adresse e-mail : elle te permet de te connecter si tu oublies ton nom d'utilisateur, et de choisir un nouveau mot de passe si tu l'oublies.</p>
     <button class="btn btn-block" type="submit">Créer mon compte</button>

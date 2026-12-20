@@ -22,7 +22,7 @@
         <input type="password" id="id_password" name="password" autocomplete="current-password" required>
     </div>
     <div class="form-row">
-        <label class="check"><input type="checkbox" name="remember" value="1" {% if not form.is_bound or request.POST.remember %}checked{% endif %}> Rester connecté sur cet appareil</label>
+        <label class="check"><input type="checkbox" name="remember" value="1" {% if not form.is_bound or request.POST.remember %}checked{% endif %}> Rester connecté 48 h sur cet appareil</label>
         <a href="{% url 'password_reset' %}">Mot de passe oublié ?</a>
     </div>
     <button class="btn btn-block" type="submit">Se connecter</button>

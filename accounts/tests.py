@@ -107,7 +107,19 @@ class LoginAndRecoveryTests(TestCase):
 
     def test_remember_me_keeps_session(self):
         self.login("kadi", remember=True)
-        self.assertGreater(self.client.session.get_expiry_age(), 80 * 24 * 3600)
+        self.assertAlmostEqual(self.client.session.get_expiry_age(), 48 * 3600, delta=60)
+
+    def test_remember_me_does_not_extend_past_48_hours(self):
+        from datetime import timedelta
+        from unittest import mock
+        from django.utils import timezone
+
+        self.login("kadi", remember=True)
+        later = timezone.now() + timedelta(hours=47)
+        with mock.patch("django.utils.timezone.now", return_value=later):
+            # Même en utilisant l'app, il ne reste qu'environ 1 heure.
+            self.assertLess(self.client.session.get_expiry_age(), 2 * 3600)
+        self.assertLessEqual(self.client.session.get_expiry_age(modification=timezone.now()), 48 * 3600)
         self.assertFalse(self.client.session.get_expire_at_browser_close())
 
     def test_without_remember_session_ends_with_browser(self):
@@ -124,7 +136,7 @@ class LoginAndRecoveryTests(TestCase):
 
     def test_login_page_has_recovery_links(self):
         response = self.client.get("/connexion/")
-        self.assertContains(response, "Rester connecté sur cet appareil")
+        self.assertContains(response, "Rester connecté 48 h sur cet appareil")
         self.assertContains(response, "/mot-de-passe-oublie/")
 
     @override_settings(EMAIL_ENABLED=True, EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
