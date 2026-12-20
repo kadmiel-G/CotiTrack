@@ -136,6 +136,31 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 AUTH_USER_MODEL = "accounts.User"
+
+# Connexion avec le nom d'utilisateur ou l'adresse e-mail. ModelBackend reste
+# dans la liste pour que les sessions déjà ouvertes restent valides.
+AUTHENTICATION_BACKENDS = [
+    "accounts.backends.UsernameOrEmailBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+# « Rester connecté sur cet appareil » : durée de la session quand la case est cochée.
+REMEMBER_ME_DAYS = int(os.getenv("REMEMBER_ME_DAYS", "90"))
+
+# E-mails (mot de passe oublié). Sans EMAIL_HOST, l'envoi est désactivé
+# en production ; en local (DEBUG), les e-mails s'affichent dans la console.
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", default=True)
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "CotiTrack <no-reply@cotitrack.app>")
+if EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_ENABLED = True
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    EMAIL_ENABLED = DEBUG
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "home"

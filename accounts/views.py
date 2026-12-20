@@ -1,7 +1,19 @@
+from django.conf import settings
 from django.contrib.auth import login
+from django.contrib.auth import views as auth_views
 from django.shortcuts import redirect, render
+from django.urls import reverse_lazy
 
-from .forms import SignUpForm
+from .forms import LoginForm, ResetPasswordForm, SignUpForm
+
+
+def remember_device(request):
+    """« Rester connecté sur cet appareil » : session longue si la case est
+    cochée, sinon fin de session à la fermeture du navigateur ou de l'app."""
+    if request.POST.get("remember"):
+        request.session.set_expiry(settings.REMEMBER_ME_DAYS * 24 * 3600)
+    else:
+        request.session.set_expiry(0)
 
 
 def home(request):
@@ -16,7 +28,8 @@ def signup(request):
     form = SignUpForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
-        login(request, user)
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        remember_device(request)
         return redirect(request.GET.get("next") if _safe(request) else "dashboard")
     return render(request, "accounts/signup.html", {"form": form})
 
@@ -28,3 +41,54 @@ def _safe(request):
     return bool(target) and url_has_allowed_host_and_scheme(
         target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
     )
+
+
+class LoginView(auth_views.LoginView):
+    template_name = "accounts/login.html"
+    authentication_form = LoginForm
+    redirect_authenticated_user = True
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        remember_device(self.request)
+        return response
+
+
+# --- Mot de passe oublié : un e-mail avec un lien (et le rappel du nom d'utilisateur) ---
+
+class PasswordResetView(auth_views.PasswordResetView):
+    template_name = "accounts/password_reset_form.html"
+    email_template_name = "accounts/email/password_reset.txt"
+    subject_template_name = "accounts/email/password_reset_subject.txt"
+    form_class = ResetPasswordForm
+    success_url = reverse_lazy("password_reset_done")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["email_enabled"] = settings.EMAIL_ENABLED
+        return context
+
+    def post(self, request, *args, **kwargs):
+        if not settings.EMAIL_ENABLED:
+            return self.get(request, *args, **kwargs)
+        return super().post(request, *args, **kwargs)
+
+
+class PasswordResetDoneView(auth_views.PasswordResetDoneView):
+    template_name = "accounts/password_reset_done.html"
+
+
+class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
+    template_name = "accounts/password_reset_confirm.html"
+    success_url = reverse_lazy("password_reset_complete")
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        form.fields["new_password1"].label = "Nouveau mot de passe"
+        form.fields["new_password1"].help_text = "Au moins 8 caractères, pas uniquement des chiffres."
+        form.fields["new_password2"].label = "Confirmer le nouveau mot de passe"
+        return form
+
+
+class PasswordResetCompleteView(auth_views.PasswordResetCompleteView):
+    template_name = "accounts/password_reset_complete.html"

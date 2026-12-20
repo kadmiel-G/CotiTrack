@@ -85,3 +85,22 @@ Pour de vrais membres, passe au minimum la **base** et le **site** sur une offre
 payante (dans `render.yaml`, change `plan: free`, ou fais-le dans le tableau de
 bord). Active aussi les **sauvegardes** de la base. Vérifie les prix à jour sur
 https://render.com/pricing.
+
+## E-mails : « Mot de passe oublié »
+
+Le lien « Mot de passe oublié ? » envoie un e-mail avec le nom d'utilisateur et
+un lien pour choisir un nouveau mot de passe. Tant que les variables ci-dessous
+ne sont pas renseignées sur Render (service **cotitrack-web** → *Environment*),
+la page explique simplement de contacter l'administrateur.
+
+| Variable | Exemple | Rôle |
+|---|---|---|
+| `EMAIL_HOST` | `smtp-relay.brevo.com` | Serveur SMTP du fournisseur d'e-mails |
+| `EMAIL_PORT` | `587` | Port SMTP (587 avec TLS) |
+| `EMAIL_HOST_USER` | identifiant SMTP | Fourni par le fournisseur |
+| `EMAIL_HOST_PASSWORD` | clé SMTP | Secret : à saisir sur Render, jamais dans le code |
+| `EMAIL_USE_TLS` | `true` | Chiffrement de la connexion |
+| `DEFAULT_FROM_EMAIL` | `CotiTrack <contact@ton-domaine>` | Adresse d'expéditeur (validée chez le fournisseur) |
+
+« Rester connecté sur cet appareil » garde la session ouverte 90 jours ; la durée
+se change avec `REMEMBER_ME_DAYS`.
