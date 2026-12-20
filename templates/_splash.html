@@ -1,0 +1,36 @@
+{# Animation d'ouverture : affichée une seule fois par session (voir _head.html et static/js/splash.js). #}
+<div class="ct-splash-screen" id="ct-splash" aria-hidden="true">
+    <div class="ct-stage">
+        <div class="ct-fly">
+            <svg class="ct-mark" viewBox="0 0 100 116">
+                <defs>
+                    <linearGradient id="ct-gB" x1="0" y1="0" x2=".6" y2="1">
+                        <stop offset="0" stop-color="#14b4ff"/><stop offset=".55" stop-color="#0068f5"/><stop offset="1" stop-color="#0a3fb8"/>
+                    </linearGradient>
+                    <linearGradient id="ct-gG" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stop-color="#18a77a"/><stop offset="1" stop-color="#0b7a5a"/>
+                    </linearGradient>
+                    <linearGradient id="ct-gBar" x1="0" x2="1">
+                        <stop offset="0" stop-color="#1fd46a"/><stop offset="1" stop-color="#07ac40"/>
+                    </linearGradient>
+                    <clipPath id="ct-clipHex"><polygon points="50,4 96.77,31 96.77,85 50,112 3.23,85 3.23,31"/></clipPath>
+                </defs>
+                <g class="ct-hex">
+                    <polygon points="50,4 96.77,31 96.77,85 50,112 3.23,85 3.23,31" fill="url(#ct-gB)"/>
+                    <polygon class="ct-faceG" points="50,4 96.77,31 72,45 50,32" fill="url(#ct-gG)"/>
+                    <polygon class="ct-faceN" points="96.77,31 96.77,85 50,112 50,84 72,72 72,45" fill="#0a2a8a"/>
+                </g>
+                <path class="ct-cring" pathLength="1" d="M68.2,33.5 L50,23 L19.69,40.5 L19.69,75.5 L50,93 L80.31,75.5 L80.31,61" fill="none" stroke="#fff" stroke-width="11" stroke-linejoin="miter"/>
+                <g class="ct-inner">
+                    <polygon points="50,30.5 50,85.5 26.2,71.75 26.2,44.25" fill="#1f63e8"/>
+                    <polygon points="50,30.5 73.8,44.25 73.8,71.75 50,85.5" fill="#0a2a8a"/>
+                    <polygon points="50,30.5 73.8,44.25 50,58" fill="#133a9e"/>
+                </g>
+                <polygon class="ct-trail" points="62,55.5 100,55.5 100,60.5 62,60.5" fill="#7dffb0"/>
+                <polygon class="ct-bar" points="53,62 60,54 99,54 99,62" fill="url(#ct-gBar)"/>
+                <g clip-path="url(#ct-clipHex)"><rect class="ct-glint" x="-45" y="-10" width="16" height="140" fill="#fff" opacity=".45"/></g>
+            </svg>
+        </div>
+        <div class="ct-word"><span style="--i:0">C</span><span style="--i:1">o</span><span style="--i:2">t</span><span style="--i:3">i</span><span class="ct-t" style="--i:4;--k:0%">T</span><span class="ct-t" style="--i:5;--k:25%">r</span><span class="ct-t" style="--i:6;--k:50%">a</span><span class="ct-t" style="--i:7;--k:75%">c</span><span class="ct-t" style="--i:8;--k:100%">k</span></div>
+    </div>
+</div>

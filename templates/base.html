@@ -5,6 +5,7 @@
     <title>{% block title %}CotiTrack{% endblock %} — CotiTrack</title>
 </head>
 <body class="{% if user.is_authenticated %}has-tabbar{% endif %}">
+{% include "_splash.html" %}
 {% block body %}
     <a class="skip" href="#contenu">Aller au contenu</a>
     <header class="topbar">

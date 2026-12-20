@@ -1,0 +1,93 @@
+/* Animation d'ouverture CotiTrack (~2 s).
+   Visible seulement quand <html> porte la classe .ct-splash, posée par _head.html
+   à la première page d'une session. static/js/splash.js lance l'animation puis
+   retire l'écran. */
+
+.ct-splash-screen { display: none; }
+
+html.ct-splash .ct-splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  /* Filet de sécurité : si le script ne se charge pas, l'écran s'efface seul. */
+  animation: ct-gone 0s 3s forwards;
+}
+@keyframes ct-gone { to { visibility: hidden; pointer-events: none; } }
+
+/* Fond bleu nuit (même couleur que theme-color) qui s'efface à la fin. */
+.ct-splash-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #021342 radial-gradient(circle at 50% 46%, rgba(0, 98, 251, .38), transparent 52%);
+}
+
+.ct-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+}
+/* Rien n'apparaît avant le départ de l'animation : on ne voit que le fond. */
+.ct-splash-screen:not(.go) .ct-stage { visibility: hidden; }
+
+.ct-fly { width: 118px; }
+.ct-mark { display: block; width: 100%; height: auto; overflow: visible; }
+.ct-mark * { transform-box: fill-box; transform-origin: center; }
+
+.ct-word {
+  display: flex;
+  overflow: hidden;
+  padding: 4px 2px 6px;
+  font: 800 2.2rem/1 var(--font-display, sans-serif);
+  letter-spacing: -.035em;
+  color: #fff;
+}
+.ct-word span { display: inline-block; }
+.ct-word .ct-t {
+  background: linear-gradient(90deg, #3d8bff 0%, #22c3e0 55%, #2fd36b 100%);
+  background-size: 500% 100%;
+  background-position: var(--k) 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.ct-cring { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.ct-glint { transform: translateX(190px) skewX(-20deg); }
+.ct-trail { opacity: 0; }
+
+/* ---- Déroulé ---- */
+.go .ct-hex   { animation: ct-hexIn .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.go .ct-faceG { animation: ct-fade .25s .12s both; }
+.go .ct-faceN { animation: ct-fade .25s .17s both; }
+.go .ct-cring { animation: ct-draw .42s .18s cubic-bezier(.6, 0, .2, 1) both; }
+.go .ct-inner { animation: ct-pop .35s .35s cubic-bezier(.2, 1.5, .4, 1) both; }
+.go .ct-bar   { animation: ct-shoot .28s .58s cubic-bezier(.2, .9, .2, 1) both; }
+.go .ct-trail { animation: ct-trail .38s .58s ease-out both; }
+.go .ct-glint { animation: ct-glint .45s .86s ease-in-out both; }
+.go .ct-mark  { animation: ct-pulse .3s .86s ease-out both; }
+.go .ct-word span { animation: ct-rise .35s calc(.62s + var(--i) * .03s) cubic-bezier(.2, 1.2, .3, 1) both; }
+.go .ct-word  { animation: ct-wordOut .25s 1.35s ease-in both; }
+.go.ct-splash-screen::before { animation: ct-out .45s 1.42s ease-in-out both; }
+.go .ct-fly   { animation: ct-fly .5s 1.4s cubic-bezier(.7, 0, .25, 1) both, ct-out .12s 1.9s linear both; }
+
+@keyframes ct-hexIn { from { opacity: 0; transform: scale(.15) rotate(-120deg); } to { opacity: 1; transform: none; } }
+@keyframes ct-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ct-out { to { opacity: 0; } }
+@keyframes ct-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ct-pop { from { opacity: 0; transform: scale(0) rotate(60deg); } to { opacity: 1; transform: none; } }
+@keyframes ct-shoot { from { opacity: 0; transform: translateX(70%) scaleX(.3); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes ct-trail { 0% { opacity: 0; transform: translateX(60%) scaleX(.2); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateX(-20%) scaleX(1); } }
+@keyframes ct-glint { from { transform: translateX(0) skewX(-20deg); } to { transform: translateX(190px) skewX(-20deg); } }
+@keyframes ct-pulse { 0%, 100% { transform: none; } 40% { transform: scale(1.07); } }
+@keyframes ct-rise { from { opacity: 0; transform: translateY(110%); } to { opacity: 1; transform: none; } }
+@keyframes ct-wordOut { to { opacity: 0; transform: translateY(-8px); } }
+@keyframes ct-fly { to { transform: translate(var(--fx, 0), var(--fy, 0)) scale(var(--fs, .3)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html.ct-splash .ct-splash-screen { display: none; }
+}
