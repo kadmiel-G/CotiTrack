@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Mon profil{% endblock %}
+{% block content %}
+<section class="card profile-head">
+    <span class="avatar avatar-lg" aria-hidden="true">{% if user.first_name %}{{ user.first_name|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}{% else %}{{ user.username|slice:":2"|upper }}{% endif %}</span>
+    <div class="grow">
+        <h1>{{ user.get_full_name|default:user.username }}</h1>
+        <p class="muted">@{{ user.username }}{% if user.email %} · {{ user.email }}{% endif %}</p>
+        <p class="small muted">Membre depuis {{ user.date_joined|date:"F Y" }}</p>
+    </div>
+    <a class="btn btn-secondary btn-sm" href="{% url 'settings' %}">Modifier</a>
+</section>
+
+{% if not user.first_name %}
+<p class="notice notice-info">Ajoute ton prénom et ton nom dans <a href="{% url 'settings' %}">Paramètres</a> : les autres membres te reconnaîtront plus facilement.</p>
+{% endif %}
+
+<div class="stats">
+    <div class="stat"><div class="label">Tontines actives</div><div class="value">{{ active_tontines }}</div></div>
+    <div class="stat"><div class="label">Tontines organisées</div><div class="value">{{ organized }}</div></div>
+    <div class="stat"><div class="label">Cotisations confirmées</div><div class="value">{{ confirmed_count }}</div></div>
+    <div class="stat"><div class="label">Ponctualité</div><div class="value {% if punctuality is not None and punctuality < 80 %}is-alert{% else %}is-gold{% endif %}">{% if punctuality is None %}—{% else %}{{ punctuality }} %{% endif %}</div></div>
+</div>
+
+<div class="grid grid-2">
+    <section class="card">
+        <div class="card-header"><h2>Ma fiabilité</h2></div>
+        {% if punctuality is None %}
+            <p class="muted">Ton score apparaîtra dès ta première cotisation confirmée. Il montre aux organisateurs que tu paies à l'heure.</p>
+        {% else %}
+            <div class="progress" role="img" aria-label="Ponctualité : {{ punctuality }} %"><span style="width: {{ punctuality }}%"></span></div>
+            <p class="small muted" style="margin-top:10px">
+                {% if punctuality >= 90 %}Excellent : tu paies presque toujours avant l'échéance.
+                {% elif punctuality >= 70 %}Bien : quelques paiements après l'échéance.
+                {% else %}Plusieurs paiements sont arrivés après l'échéance. Pense à cotiser avant la date du tour.{% endif %}
+            </p>
+        {% endif %}
+        {% if pending_count %}
+            <p class="small" style="margin-top:12px"><span class="badge badge-warning">{{ pending_count }} en attente</span> de confirmation par un collecteur.</p>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <div class="card-header"><h2>Mon abonnement</h2><a href="{% url 'subscription' %}">Gérer</a></div>
+        <p><strong class="plan-name">{{ plan.name }}</strong>{% if plan.price_monthly %} · {{ plan.price_monthly }} {{ plan.currency }} / mois{% endif %}</p>
+        <p class="small muted">Jusqu'à {{ plan.max_members_per_tontine }} membres par tontine{% if plan.max_active_tontines %} · {{ plan.max_active_tontines }} tontines en cours{% endif %}.</p>
+        {% if not plan.price_monthly %}<a class="btn btn-sm" href="{% url 'plans' %}" style="margin-top:12px">Voir les formules</a>{% endif %}
+    </section>
+</div>
+
+<section class="card">
+    <ul class="menu-list">
+        <li><a href="{% url 'settings' %}"><span>Paramètres du compte</span><small>Nom, e-mail, mot de passe</small></a></li>
+        <li><a href="{% url 'tontine_list' %}"><span>Mes tontines</span><small>{{ all_tontines }} au total</small></a></li>
+        <li><a href="{% url 'tontine_join' %}"><span>Rejoindre une tontine</span><small>Avec un code d'invitation</small></a></li>
+        <li><a href="{% url 'subscription' %}"><span>Abonnement et paiements</span><small>Formule, échéance, justificatifs</small></a></li>
+        {% if user.is_staff %}<li><a href="{% url 'billing_admin' %}"><span>Administration</span><small>Espace équipe</small></a></li>{% endif %}
+    </ul>
+    <form method="post" action="{% url 'logout' %}" style="margin-top:16px">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-quiet btn-block">Se déconnecter</button>
+    </form>
+</section>
+{% endblock %}

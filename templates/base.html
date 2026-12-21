@@ -22,7 +22,7 @@
                 </nav>
                 {% endwith %}
                 <div class="account">
-                    <a class="avatar" href="{% url 'subscription' %}" title="Mon compte et mon abonnement" aria-label="Mon abonnement">{{ user.username|slice:":2"|upper }}</a>
+                    <a class="avatar" href="{% url 'profile' %}" title="Mon profil" aria-label="Mon profil">{% if user.first_name %}{{ user.first_name|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}{% else %}{{ user.username|slice:":2"|upper }}{% endif %}</a>
                     <form method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-quiet btn-sm">Se déconnecter</button>
@@ -56,6 +56,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Créer</a>
         <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7H7a5 5 0 0 0 0 10h3M14 7h3a5 5 0 0 1 0 10h-3M8.5 12h7"/></svg>Rejoindre</a>
+        <a href="{% url 'profile' %}" {% if name == 'profile' or name == 'settings' or name == 'subscription' or name == 'plans' or name == 'plan_choose' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5a7 7 0 0 1 14 0"/></svg>Profil</a>
     </nav>
     {% endwith %}
     {% endif %}

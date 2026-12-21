@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Paramètres{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'profile' %}">← Mon profil</a>
+<div class="page-head">
+    <div>
+        <h1>Paramètres</h1>
+        <p>Tes informations personnelles et la sécurité de ton compte.</p>
+    </div>
+</div>
+
+<section class="card form-narrow" id="infos">
+    <div class="card-header"><h2>Informations personnelles</h2></div>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="form" value="profile">
+        <div class="field">
+            <label>Nom d'utilisateur</label>
+            <input type="text" value="{{ user.username }}" disabled aria-describedby="username-help">
+            <span class="help" id="username-help">Il sert à te connecter et à t'ajouter dans une tontine : il ne se change pas.</span>
+        </div>
+        <div class="form-row">
+            {% include "tontines/_field.html" with field=profile_form.first_name %}
+            {% include "tontines/_field.html" with field=profile_form.last_name %}
+        </div>
+        {% include "tontines/_field.html" with field=profile_form.email %}
+        <div class="actions"><button class="btn" type="submit">Enregistrer</button></div>
+    </form>
+</section>
+
+<section class="card form-narrow" id="mot-de-passe">
+    <div class="card-header"><h2>Mot de passe</h2></div>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="form" value="password">
+        {% if password_form.non_field_errors %}<div class="error-box">{{ password_form.non_field_errors|join:" " }}</div>{% endif %}
+        {% include "tontines/_field.html" with field=password_form.old_password %}
+        {% include "tontines/_field.html" with field=password_form.new_password1 %}
+        {% include "tontines/_field.html" with field=password_form.new_password2 %}
+        <div class="actions"><button class="btn" type="submit">Changer le mot de passe</button></div>
+    </form>
+</section>
+
+<section class="card form-narrow">
+    <div class="card-header"><h2>Session</h2></div>
+    <p class="small muted">Sur un téléphone partagé, pense à te déconnecter après usage.</p>
+    <form method="post" action="{% url 'logout' %}" style="margin-top:12px">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-secondary">Se déconnecter</button>
+    </form>
+</section>
+{% endblock %}

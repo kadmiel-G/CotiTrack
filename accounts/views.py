@@ -1,13 +1,16 @@
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib.auth import login
+from django.contrib import messages
+from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
+from django.db.models import F
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 
-from .forms import LoginForm, ResetPasswordForm, SignUpForm
+from .forms import ChangePasswordForm, LoginForm, ProfileForm, ResetPasswordForm, SignUpForm
 
 
 def remember_device(request):
@@ -96,3 +99,62 @@ class PasswordResetConfirmView(auth_views.PasswordResetConfirmView):
 
 class PasswordResetCompleteView(auth_views.PasswordResetCompleteView):
     template_name = "accounts/password_reset_complete.html"
+
+
+# --- Profil et paramètres -------------------------------------------------------
+
+@login_required
+def profile(request):
+    """Page « Profil » : identité, chiffres clés, ponctualité, abonnement."""
+    from billing.services import effective_plan
+    from tontines.models import Contribution, Participation, Tontine
+
+    user = request.user
+    participations = (
+        Participation.objects.filter(user=user)
+        .exclude(status=Participation.Status.LEFT)
+        .select_related("tontine")
+    )
+    confirmed = Contribution.objects.filter(participation__user=user, status=Contribution.Status.CONFIRMED)
+    confirmed_count = confirmed.count()
+    on_time = confirmed.filter(paid_on__lte=F("round__due_date")).count()
+
+    return render(request, "accounts/profile.html", {
+        "active_tontines": sum(1 for p in participations if p.tontine.status == Tontine.Status.ACTIVE),
+        "all_tontines": len(participations),
+        "organized": Tontine.objects.filter(created_by=user).count(),
+        "confirmed_count": confirmed_count,
+        "pending_count": Contribution.objects.filter(
+            participation__user=user, status=Contribution.Status.PENDING
+        ).count(),
+        # Ponctualité : part des cotisations confirmées payées au plus tard à l'échéance du tour.
+        "punctuality": round(on_time * 100 / confirmed_count) if confirmed_count else None,
+        "plan": effective_plan(user),
+    })
+
+
+@login_required
+def settings_view(request):
+    """Page « Paramètres » : informations personnelles et mot de passe."""
+    profile_form = ProfileForm(instance=request.user)
+    password_form = ChangePasswordForm(request.user)
+
+    if request.method == "POST":
+        if request.POST.get("form") == "profile":
+            profile_form = ProfileForm(request.POST, instance=request.user)
+            if profile_form.is_valid():
+                profile_form.save()
+                messages.success(request, "Tes informations ont été enregistrées.")
+                return redirect("settings")
+        elif request.POST.get("form") == "password":
+            password_form = ChangePasswordForm(request.user, request.POST)
+            if password_form.is_valid():
+                user = password_form.save()
+                update_session_auth_hash(request, user)  # reste connecté sur cet appareil
+                messages.success(request, "Ton mot de passe a été changé.")
+                return redirect("settings")
+
+    return render(request, "accounts/settings.html", {
+        "profile_form": profile_form,
+        "password_form": password_form,
+    })

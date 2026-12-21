@@ -1,5 +1,10 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, UserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordChangeForm,
+    PasswordResetForm,
+    UserCreationForm,
+)
 
 from .models import User
 
@@ -49,3 +54,37 @@ class ResetPasswordForm(PasswordResetForm):
 
     def get_users(self, email):
         return super().get_users(email.strip())
+
+
+class ProfileForm(forms.ModelForm):
+    """Informations personnelles modifiables depuis « Paramètres »."""
+
+    email = forms.EmailField(required=True, label="Adresse e-mail")
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "email")
+        labels = {"first_name": "Prénom", "last_name": "Nom"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["first_name"].widget.attrs.update({"autocomplete": "given-name"})
+        self.fields["last_name"].widget.attrs.update({"autocomplete": "family-name"})
+        self.fields["email"].widget.attrs.update({"autocomplete": "email"})
+        self.fields["email"].help_text = "Sert à récupérer ton mot de passe si tu l'oublies."
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Un autre compte utilise déjà cette adresse e-mail.")
+        return email
+
+
+class ChangePasswordForm(PasswordChangeForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["old_password"].label = "Mot de passe actuel"
+        self.fields["new_password1"].label = "Nouveau mot de passe"
+        self.fields["new_password1"].help_text = "Au moins 8 caractères, pas uniquement des chiffres."
+        self.fields["new_password2"].label = "Confirmer le nouveau mot de passe"
+        self.fields["old_password"].widget.attrs.pop("autofocus", None)

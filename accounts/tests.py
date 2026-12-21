@@ -1,6 +1,7 @@
 
 from django.test import TestCase
 from django.contrib.auth import get_user_model
+from django.urls import reverse
 
 from .permissions import is_member, is_collector, is_admin, is_auditor
 
@@ -163,3 +164,60 @@ class LoginAndRecoveryTests(TestCase):
         response = self.client.post("/mot-de-passe-oublie/", {"email": "kadi@exemple.test"})
         self.assertContains(response, "contacte l'administrateur")
         self.assertEqual(len(mail.outbox), 0)
+
+
+class ProfileAndSettingsTests(TestCase):
+    def setUp(self):
+        from accounts.models import User
+
+        self.user = User.objects.create_user(username="awa", email="awa@example.com", password="TestPassword123!")
+        self.other = User.objects.create_user(username="bob", email="bob@example.com", password="TestPassword123!")
+        self.client.login(username="awa", password="TestPassword123!")
+
+    def test_pages_require_login(self):
+        self.client.logout()
+        for name in ("profile", "settings"):
+            response = self.client.get(reverse(name))
+            self.assertEqual(response.status_code, 302)
+            self.assertIn(reverse("login"), response["Location"])
+
+    def test_profile_shows_identity_and_plan(self):
+        response = self.client.get(reverse("profile"))
+        self.assertContains(response, "@awa")
+        self.assertContains(response, "Mon abonnement")
+        self.assertContains(response, "Ponctualité")
+
+    def test_update_profile(self):
+        response = self.client.post(reverse("settings"), {
+            "form": "profile", "first_name": "Awa", "last_name": "Kossou", "email": "  AWA.K@Example.com ",
+        })
+        self.assertRedirects(response, reverse("settings"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.get_full_name(), "Awa Kossou")
+        self.assertEqual(self.user.email, "awa.k@example.com")
+
+    def test_email_must_stay_unique(self):
+        response = self.client.post(reverse("settings"), {
+            "form": "profile", "first_name": "", "last_name": "", "email": "BOB@example.com",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Un autre compte utilise déjà cette adresse e-mail.")
+
+    def test_change_password_keeps_session(self):
+        response = self.client.post(reverse("settings"), {
+            "form": "password", "old_password": "TestPassword123!",
+            "new_password1": "NouveauSecret456!", "new_password2": "NouveauSecret456!",
+        })
+        self.assertRedirects(response, reverse("settings"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("NouveauSecret456!"))
+        self.assertEqual(self.client.get(reverse("profile")).status_code, 200)  # toujours connecté
+
+    def test_wrong_old_password_is_refused(self):
+        response = self.client.post(reverse("settings"), {
+            "form": "password", "old_password": "mauvais",
+            "new_password1": "NouveauSecret456!", "new_password2": "NouveauSecret456!",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("TestPassword123!"))
