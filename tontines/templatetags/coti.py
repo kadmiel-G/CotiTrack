@@ -100,3 +100,15 @@ def names(participations):
 def beneficiaries(rounds, status="CLOTURE"):
     """Bénéficiaires des tours ayant le statut donné (par défaut : clôturés)."""
     return [r.beneficiary.user.username for r in rounds if r.status == status]
+
+
+@register.filter
+def per_member(price, members):
+    """Prix mensuel réparti par membre d'une tontine pleine (arrondi)."""
+    try:
+        price, members = Decimal(price), Decimal(members)
+    except (InvalidOperation, TypeError, ValueError):
+        return "—"
+    if members <= 0:
+        return "—"
+    return money(round(price / members))

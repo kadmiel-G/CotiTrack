@@ -47,8 +47,11 @@ def plans(request):
     if request.user.is_authenticated:
         current = services.effective_plan(request.user)
     provider = PaymentProvider.objects.filter(code="fedapay").first()
+    plan_list = list(_public_plans())
+    for previous, plan in zip([None] + plan_list, plan_list):
+        plan.prev_name = previous.name if previous else ""
     return render(request, "billing/plans.html", {
-        "plans": _public_plans(), "current": current, "provider": provider,
+        "plans": plan_list, "current": current, "provider": provider,
         "payments_available": services.payments_available(),
         "grace_days": BillingSettings.load().grace_days,
     })

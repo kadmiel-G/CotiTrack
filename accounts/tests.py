@@ -176,7 +176,7 @@ class ProfileAndSettingsTests(TestCase):
 
     def test_pages_require_login(self):
         self.client.logout()
-        for name in ("profile", "settings"):
+        for name in ("profile", "profile_edit", "settings"):
             response = self.client.get(reverse(name))
             self.assertEqual(response.status_code, 302)
             self.assertIn(reverse("login"), response["Location"])
@@ -187,21 +187,69 @@ class ProfileAndSettingsTests(TestCase):
         self.assertContains(response, "Mon abonnement")
         self.assertContains(response, "Ponctualité")
 
-    def test_update_profile(self):
-        response = self.client.post(reverse("settings"), {
-            "form": "profile", "first_name": "Awa", "last_name": "Kossou", "email": "  AWA.K@Example.com ",
-        })
+    def test_update_email(self):
+        response = self.client.post(reverse("settings"), {"form": "email", "email": "  AWA.K@Example.com "})
         self.assertRedirects(response, reverse("settings"))
         self.user.refresh_from_db()
-        self.assertEqual(self.user.get_full_name(), "Awa Kossou")
         self.assertEqual(self.user.email, "awa.k@example.com")
 
     def test_email_must_stay_unique(self):
-        response = self.client.post(reverse("settings"), {
-            "form": "profile", "first_name": "", "last_name": "", "email": "BOB@example.com",
-        })
+        response = self.client.post(reverse("settings"), {"form": "email", "email": "BOB@example.com"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Un autre compte utilise déjà cette adresse e-mail.")
+
+    def _profile_data(self, **extra):
+        data = {"first_name": "Awa", "last_name": "Kossou", "bio": "", "city": "Cotonou", "phone": "", "avatar": ""}
+        data.update(extra)
+        return data
+
+    def test_update_profile_and_phone(self):
+        response = self.client.post(reverse("profile_edit"), self._profile_data(phone="01 97 00 00 00", sms_opt_in="on"))
+        self.assertRedirects(response, reverse("profile"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.get_full_name(), "Awa Kossou")
+        self.assertEqual(self.user.phone, "+2290197000000")
+        self.assertTrue(self.user.sms_opt_in)
+        self.assertFalse(self.user.phone_verified)
+        self.assertContains(self.client.get(reverse("profile")), "+229 01 97 00 00 00")
+
+    def test_phone_formats(self):
+        from accounts.profile_utils import normalize_phone
+        from django.core.exceptions import ValidationError
+
+        self.assertEqual(normalize_phone("97000000"), "+2290197000000")  # ancien format à 8 chiffres
+        self.assertEqual(normalize_phone("00229 01 97 00 00 00"), "+2290197000000")
+        self.assertEqual(normalize_phone("+33 6 12 34 56 78"), "+33612345678")
+        for bad in ("12", "+229 97 00 00 00", "abc"):
+            with self.assertRaises(ValidationError):
+                normalize_phone(bad)
+
+    def test_sms_requires_phone_and_phone_is_unique(self):
+        response = self.client.post(reverse("profile_edit"), self._profile_data(sms_opt_in="on"))
+        self.assertContains(response, "Indique ton numéro pour recevoir les SMS.")
+        self.other.phone = "+2290197000000"
+        self.other.save()
+        response = self.client.post(reverse("profile_edit"), self._profile_data(phone="0197000000"))
+        self.assertContains(response, "Ce numéro est déjà utilisé par un autre compte.")
+
+    def test_avatar_is_validated(self):
+        import base64
+
+        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 64).decode()
+        response = self.client.post(reverse("profile_edit"), self._profile_data(avatar=f"data:image/png;base64,{png}"))
+        self.assertRedirects(response, reverse("profile"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.avatar.startswith("data:image/png;base64,"))
+
+        fake = base64.b64encode(b"<script>alert(1)</script>").decode()
+        response = self.client.post(reverse("profile_edit"), self._profile_data(avatar=f"data:image/png;base64,{fake}"))
+        self.assertContains(response, "ne correspond pas à une image")
+        response = self.client.post(reverse("profile_edit"), self._profile_data(avatar="javascript:alert(1)"))
+        self.assertContains(response, "Format de photo non pris en charge")
+
+        response = self.client.post(reverse("profile_edit"), self._profile_data(remove_avatar="on"))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.avatar, "")
 
     def test_change_password_keeps_session(self):
         response = self.client.post(reverse("settings"), {

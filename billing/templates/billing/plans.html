@@ -2,34 +2,48 @@
 {% load coti %}
 {% block title %}Formules{% endblock %}
 {% block content %}
-<div class="page-head">
-    <div>
-        <h1>Choisis la formule de tes tontines</h1>
-        <p>Le prix ne dépend que de la taille de tes groupes. L'abonnement paie CotiTrack, jamais la cagnotte : l'argent des cotisations reste entre les membres.</p>
-    </div>
-</div>
+<header class="pricing-head">
+    {% if user.is_authenticated %}<a class="back" href="{% url 'subscription' %}">← Mon abonnement</a>{% endif %}
+    <h1>Des formules qui grandissent avec tes tontines</h1>
+    <p>Le prix dépend seulement de la taille de tes groupes. L'abonnement paie CotiTrack, jamais la cagnotte : l'argent des cotisations reste entre les membres.</p>
+    {% if current %}<p class="pricing-current">Ta formule actuelle : <strong>{{ current.name }}</strong></p>{% endif %}
+</header>
 
 {% if not payments_available %}
 <div class="notice notice-info">Le paiement en ligne n'est pas encore ouvert. Tu peux comparer les formules et rester en Gratuit, sans limite de durée.</div>
 {% endif %}
 
-<div class="plans">
+<div class="pricing">
     {% for p in plans %}
-    <section class="plan{% if current and current.pk == p.pk %} is-current{% endif %}" aria-labelledby="plan-{{ p.code }}">
-        <div class="plan-head">
-            <h2 id="plan-{{ p.code }}">{{ p.name }}</h2>
-            {% if current and current.pk == p.pk %}<span class="badge badge-primary">Ta formule</span>{% endif %}
+    <section class="price-card{% if p.code == 'PREMIUM' %} is-featured{% endif %}{% if current and current.pk == p.pk %} is-current{% endif %}" aria-labelledby="plan-{{ p.code }}">
+        <div class="pc-head">
+            <span class="pc-icon pc-icon-{{ forloop.counter }}" aria-hidden="true"></span>
+            <div class="pc-tags">
+                {% if current and current.pk == p.pk %}<span class="badge badge-primary">Ta formule</span>
+                {% elif p.code == 'PREMIUM' %}<span class="badge badge-gold">Recommandé</span>{% endif %}
+            </div>
         </div>
-        <p class="plan-capacity"><span class="num">{{ p.max_members_per_tontine }}</span> membres par tontine</p>
-        <p class="plan-price">
-            {% if p.is_free %}<strong>0 FCFA</strong>, sans limite de durée
-            {% else %}<strong class="num">{{ p.price_monthly|money:"FCFA" }}</strong> par mois{% endif %}
+        <h2 id="plan-{{ p.code }}">{{ p.name }}</h2>
+        <p class="pc-tagline">{{ p.tagline }}</p>
+        <p class="pc-price">
+            {% if p.is_free %}<strong>0</strong> <span>FCFA<br>pour toujours</span>
+            {% else %}<strong class="num">{{ p.price_monthly|money }}</strong> <span>FCFA<br>par mois</span>{% endif %}
         </p>
-        <p class="plan-tagline">{{ p.tagline }}</p>
-        <ul class="plan-features">
-            {% for f in p.feature_list %}{% if forloop.first %}<li>{{ f }}</li>{% endif %}{% endfor %}
-            {% if p.max_active_tontines %}<li>{{ p.max_active_tontines }} tontine{{ p.max_active_tontines|pluralize }} en cours</li>{% else %}<li>Tontines en cours illimitées</li>{% endif %}
-            {% for f in p.feature_list %}{% if not forloop.first %}<li>{{ f }}</li>{% endif %}{% endfor %}
+        <div class="pc-action">
+            {% if current and current.pk == p.pk %}
+                {% if p.is_free %}<span class="btn btn-secondary btn-block is-static">Ta formule actuelle</span>
+                {% else %}<a class="btn btn-secondary btn-block" href="{% url 'plan_choose' p.code|lower %}">Renouveler</a>{% endif %}
+            {% elif user.is_authenticated %}
+                <a class="btn btn-block{% if p.code != 'PREMIUM' %} btn-secondary{% endif %}" href="{% url 'plan_choose' p.code|lower %}">{% if p.is_free %}Passer en Gratuit{% elif current and p.price_monthly > current.price_monthly %}Passer à {{ p.name }}{% else %}Choisir cette formule{% endif %}</a>
+            {% else %}
+                <a class="btn btn-block{% if p.code != 'PREMIUM' %} btn-secondary{% endif %}" href="{% url 'signup' %}">{% if p.is_free %}Commencer gratuitement{% else %}Créer un compte pour choisir{% endif %}</a>
+            {% endif %}
+        </div>
+        <p class="pc-includes">{% if forloop.first %}Pour commencer :{% else %}Tout de {{ p.prev_name }}, plus :{% endif %}</p>
+        <ul class="pc-features">
+            <li><strong>{{ p.max_members_per_tontine }} membres</strong> par tontine</li>
+            <li>{% if p.max_active_tontines %}<strong>{{ p.max_active_tontines }} tontine{{ p.max_active_tontines|pluralize }}</strong> en cours{% else %}<strong>Tontines illimitées</strong>{% endif %}</li>
+            {% for f in p.feature_list %}<li>{{ f }}</li>{% endfor %}
         </ul>
         {% if p.upcoming_list %}
         <details class="plan-soon">
@@ -38,22 +52,28 @@
             <p class="meta">Pas encore disponible, donc pas compris dans le prix actuel.</p>
         </details>
         {% endif %}
-        <div class="plan-action">
-            {% if current and current.pk == p.pk %}
-                {% if p.is_free %}<span class="meta">Tu l'utilises déjà.</span>
-                {% else %}<a class="btn btn-secondary btn-block" href="{% url 'plan_choose' p.code|lower %}">Renouveler</a>{% endif %}
-            {% elif user.is_authenticated %}
-                <a class="btn btn-block{% if p.is_free %} btn-secondary{% endif %}" href="{% url 'plan_choose' p.code|lower %}">Choisir cette formule</a>
-            {% else %}
-                <a class="btn btn-block{% if p.is_free %} btn-secondary{% endif %}" href="{% url 'signup' %}">{% if p.is_free %}Commencer gratuitement{% else %}Créer un compte pour choisir{% endif %}</a>
-            {% endif %}
-        </div>
     </section>
     {% endfor %}
 </div>
 
+<section class="card">
+    <div class="card-header"><h2>Comparer les formules</h2></div>
+    <div class="table-wrap">
+    <table class="compare">
+        <thead><tr><th scope="col"></th>{% for p in plans %}<th scope="col">{{ p.name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+            <tr><th scope="row">Prix mensuel</th>{% for p in plans %}<td class="num">{% if p.is_free %}0{% else %}{{ p.price_monthly|money }}{% endif %} FCFA</td>{% endfor %}</tr>
+            <tr><th scope="row">Membres par tontine</th>{% for p in plans %}<td class="num">{{ p.max_members_per_tontine }}</td>{% endfor %}</tr>
+            <tr><th scope="row">Tontines en cours</th>{% for p in plans %}<td class="num">{{ p.max_active_tontines|default:"Illimité" }}</td>{% endfor %}</tr>
+            <tr><th scope="row">Prix par membre et par mois*</th>{% for p in plans %}<td class="num">{% if p.is_free %}0{% else %}{{ p.price_monthly|per_member:p.max_members_per_tontine }}{% endif %} FCFA</td>{% endfor %}</tr>
+        </tbody>
+    </table>
+    </div>
+    <p class="small muted">* Avec une tontine pleine. Ex. : en Premium, 3 000 FCFA répartis sur 100 membres = 30 FCFA chacun.</p>
+</section>
+
 <section class="card plan-faq">
-    <h2>Bon à savoir</h2>
+    <h2>Questions fréquentes</h2>
     <dl>
         <dt>Comment payer ?</dt>
         <dd>{% if provider and provider.method_list %}Par {{ provider.method_list|join:", " }}, via {{ provider.name }}.{% else %}Par Mobile Money ou carte bancaire, via notre prestataire de paiement.{% endif %} CotiTrack ne voit jamais ton code secret ni ta carte.</dd>
@@ -61,6 +81,8 @@
         <dd>Tu reçois {{ grace_days }} jours de grâce pour renouveler. Ensuite tu repasses en Gratuit : rien n'est supprimé, tu ne peux simplement plus ajouter de membres ni de tontines au-delà des limites.</dd>
         <dt>Et si je change d'avis ?</dt>
         <dd>Passer à une formule supérieure se fait tout de suite, avec une remise pour les jours déjà payés. Une formule inférieure s'applique à l'échéance.</dd>
+        <dt>Mes membres doivent-ils payer ?</dt>
+        <dd>Non. Seul l'organisateur choisit une formule. Les membres rejoignent et utilisent CotiTrack gratuitement.</dd>
     </dl>
 </section>
 {% endblock %}

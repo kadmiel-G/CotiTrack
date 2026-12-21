@@ -62,7 +62,7 @@ export class PaymentsService {
 
     const userId = BigInt(claims.sub);
     const [user, plan] = await Promise.all([
-      this.prisma.accounts_user.findUnique({ where: { id: userId } }),
+      this.prisma.accounts_user.findUnique({ where: { id: userId }, select: { id: true, is_active: true, email: true, username: true, first_name: true, last_name: true } }),
       this.prisma.billing_subscriptionplan.findUnique({
         where: { code: claims.plan },
       }),

@@ -1,31 +1,73 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}{% if tontine %}Modifier la tontine{% else %}Nouvelle tontine{% endif %}{% endblock %}
 {% block content %}
+<a class="back" href="{% if tontine %}{% url 'tontine_detail' tontine.pk %}{% else %}{% url 'tontine_list' %}{% endif %}">← {% if tontine %}{{ tontine.name }}{% else %}Tontines{% endif %}</a>
 <div class="page-head">
     <div>
         <h1>{% if tontine %}Modifier « {{ tontine.name }} »{% else %}Nouvelle tontine{% endif %}</h1>
-        <p>{% if tontine and not tontine.is_draft %}La tontine est lancée : seuls le nom et la description restent modifiables.{% else %}Tu pourras inviter les membres et fixer l'ordre de passage juste après.{% endif %}</p>
+        <p>{% if tontine and not tontine.is_draft %}La tontine est lancée : seuls le nom et la description restent modifiables.{% else %}3 étapes, 1 minute. Tu inviteras les membres et fixeras l'ordre de passage juste après.{% endif %}</p>
     </div>
 </div>
-<section class="card form-narrow">
-    <form method="post" novalidate>
-        {% csrf_token %}
-        {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}{% if limit_reached %} <a href="{% url 'plans' %}">Voir les formules</a>{% endif %}</div>{% endif %}
+
+<div class="form-layout">
+<form method="post" novalidate class="card" data-tontine-form>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}{% if limit_reached %} <a href="{% url 'plans' %}">Voir les formules</a>{% endif %}</div>{% endif %}
+
+    <fieldset class="step">
+        <legend><span class="step-n">1</span> La tontine</legend>
         {% include "tontines/_field.html" with field=form.name %}
         {% include "tontines/_field.html" with field=form.description %}
-        <div class="form-row">
+    </fieldset>
+
+    <fieldset class="step">
+        <legend><span class="step-n">2</span> La cotisation</legend>
+        <div class="form-row form-row-amount">
             {% include "tontines/_field.html" with field=form.contribution_amount %}
             {% include "tontines/_field.html" with field=form.currency %}
         </div>
+        {% if not form.contribution_amount.field.disabled %}
+        <div class="amount-chips" aria-label="Montants courants">
+            <button type="button" data-amount="1000">1 000</button>
+            <button type="button" data-amount="2000">2 000</button>
+            <button type="button" data-amount="5000">5 000</button>
+            <button type="button" data-amount="10000">10 000</button>
+            <button type="button" data-amount="25000">25 000</button>
+            <button type="button" data-amount="50000">50 000</button>
+        </div>
+        {% endif %}
+    </fieldset>
+
+    <fieldset class="step">
+        <legend><span class="step-n">3</span> Le rythme</legend>
         <div class="form-row">
             {% include "tontines/_field.html" with field=form.frequency %}
-            {% include "tontines/_field.html" with field=form.interval_days %}
+            <div data-interval>{% include "tontines/_field.html" with field=form.interval_days %}</div>
         </div>
         {% include "tontines/_field.html" with field=form.start_date %}
-        <div class="actions">
-            <button class="btn" type="submit">{% if tontine %}Enregistrer{% else %}Créer la tontine{% endif %}</button>
-            <a class="btn btn-secondary" href="{% if tontine %}{% url 'tontine_detail' tontine.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Annuler</a>
-        </div>
-    </form>
-</section>
+    </fieldset>
+
+    <div class="actions">
+        <button class="btn" type="submit">{% if tontine %}Enregistrer{% else %}Créer la tontine{% endif %}</button>
+        <a class="btn btn-secondary" href="{% if tontine %}{% url 'tontine_detail' tontine.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Annuler</a>
+    </div>
+</form>
+
+<aside class="card summary-card" aria-live="polite">
+    <p class="eyebrow">Aperçu</p>
+    <h2 data-sum-name>{{ form.name.value|default:"Ma tontine" }}</h2>
+    <p class="sum-big num"><span data-sum-amount>—</span> <small data-sum-freq></small></p>
+    <label class="field sum-sim">
+        <span>Si vous êtes <strong data-sum-members-label>10</strong> membres</span>
+        <input type="range" min="2" max="50" value="10" data-sum-members>
+    </label>
+    <ul class="sum-list">
+        <li><span>Cagnotte par tour</span><strong class="num" data-sum-pot>—</strong></li>
+        <li><span>Durée du cycle</span><strong data-sum-duration>—</strong></li>
+    </ul>
+    <p class="small muted">Chaque membre reçoit la cagnotte une fois, à son tour. L'argent reste entre vous : CotiTrack enregistre et prouve chaque cotisation.</p>
+</aside>
+</div>
+<script src="{% static 'js/tontine-form.js' %}" defer></script>
 {% endblock %}

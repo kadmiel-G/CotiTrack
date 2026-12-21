@@ -1,0 +1,13 @@
+{% load coti %}
+<a class="tontine-card" href="{% url 'tontine_detail' tontine.pk %}">
+    <span class="tc-top">
+        <span class="tc-mono" aria-hidden="true">{{ tontine.name|slice:":1"|upper }}</span>
+        {% include "tontines/_status_badge.html" %}
+    </span>
+    <strong class="tc-name">{{ tontine.name }}</strong>
+    <span class="tc-amount num">{{ tontine.contribution_amount|money:tontine.currency }} <small>/ {{ tontine.get_frequency_display|lower }}</small></span>
+    <span class="tc-meta">
+        {% if tontine.members_count is not None %}<span>{{ tontine.members_count }} membre{{ tontine.members_count|pluralize }}</span>{% endif %}
+        <span>{% if tontine.created_by_id == user.id %}Tu organises{% else %}Par {{ tontine.created_by.username }}{% endif %}</span>
+    </span>
+</a>

@@ -10,7 +10,8 @@ from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 
-from .forms import ChangePasswordForm, LoginForm, ProfileForm, ResetPasswordForm, SignUpForm
+from .forms import ChangePasswordForm, EmailForm, LoginForm, ProfileForm, ResetPasswordForm, SignUpForm
+from .profile_utils import format_phone
 
 
 def remember_device(request):
@@ -105,12 +106,12 @@ class PasswordResetCompleteView(auth_views.PasswordResetCompleteView):
 
 @login_required
 def profile(request):
-    """Page « Profil » : identité, chiffres clés, ponctualité, abonnement."""
+    """Profil « créateur » : photo, identité, badges, chiffres, fiabilité, tontines organisées."""
     from billing.services import effective_plan
     from tontines.models import Contribution, Participation, Tontine
 
     user = request.user
-    participations = (
+    participations = list(
         Participation.objects.filter(user=user)
         .exclude(status=Participation.Status.LEFT)
         .select_related("tontine")
@@ -118,33 +119,59 @@ def profile(request):
     confirmed = Contribution.objects.filter(participation__user=user, status=Contribution.Status.CONFIRMED)
     confirmed_count = confirmed.count()
     on_time = confirmed.filter(paid_on__lte=F("round__due_date")).count()
+    # Ponctualité : part des cotisations confirmées payées au plus tard à l'échéance du tour.
+    punctuality = round(on_time * 100 / confirmed_count) if confirmed_count else None
+    organized = list(Tontine.objects.filter(created_by=user).order_by("-created_at")[:6])
+    organized_total = Tontine.objects.filter(created_by=user).count()
+
+    badges = []
+    if organized_total:
+        badges.append(("Organisateur", "primary"))
+    if punctuality is not None and punctuality >= 90 and confirmed_count >= 3:
+        badges.append(("Payeur ponctuel", "success"))
+    if user.phone_verified:
+        badges.append(("Téléphone vérifié", "success"))
 
     return render(request, "accounts/profile.html", {
         "active_tontines": sum(1 for p in participations if p.tontine.status == Tontine.Status.ACTIVE),
         "all_tontines": len(participations),
-        "organized": Tontine.objects.filter(created_by=user).count(),
+        "organized": organized,
+        "organized_total": organized_total,
         "confirmed_count": confirmed_count,
         "pending_count": Contribution.objects.filter(
             participation__user=user, status=Contribution.Status.PENDING
         ).count(),
-        # Ponctualité : part des cotisations confirmées payées au plus tard à l'échéance du tour.
-        "punctuality": round(on_time * 100 / confirmed_count) if confirmed_count else None,
+        "punctuality": punctuality,
         "plan": effective_plan(user),
+        "badges": badges,
+        "phone_display": format_phone(user.phone),
+        "missing": [label for label, ok in (
+            ("photo", user.avatar), ("nom", user.first_name), ("téléphone", user.phone)) if not ok],
     })
 
 
 @login_required
+def profile_edit(request):
+    form = ProfileForm(request.POST or None, instance=request.user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Ton profil a été mis à jour.")
+        return redirect("profile")
+    return render(request, "accounts/profile_edit.html", {"form": form})
+
+
+@login_required
 def settings_view(request):
-    """Page « Paramètres » : informations personnelles et mot de passe."""
-    profile_form = ProfileForm(instance=request.user)
+    """Paramètres : apparence (sur l'appareil), e-mail du compte, mot de passe."""
+    email_form = EmailForm(instance=request.user)
     password_form = ChangePasswordForm(request.user)
 
     if request.method == "POST":
-        if request.POST.get("form") == "profile":
-            profile_form = ProfileForm(request.POST, instance=request.user)
-            if profile_form.is_valid():
-                profile_form.save()
-                messages.success(request, "Tes informations ont été enregistrées.")
+        if request.POST.get("form") == "email":
+            email_form = EmailForm(request.POST, instance=request.user)
+            if email_form.is_valid():
+                email_form.save()
+                messages.success(request, "Ton adresse e-mail a été enregistrée.")
                 return redirect("settings")
         elif request.POST.get("form") == "password":
             password_form = ChangePasswordForm(request.user, request.POST)
@@ -155,6 +182,6 @@ def settings_view(request):
                 return redirect("settings")
 
     return render(request, "accounts/settings.html", {
-        "profile_form": profile_form,
+        "email_form": email_form,
         "password_form": password_form,
     })

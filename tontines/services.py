@@ -535,8 +535,29 @@ def dashboard_data(user):
         .order_by("due_date")[:5]
     )
 
+    # Ma prochaine cotisation : premier tour ouvert à venir que je n'ai pas encore payé.
+    my_next = None
+    for participation in my_participations.select_related("tontine"):
+        if participation.tontine.status != Tontine.Status.ACTIVE:
+            continue
+        nxt = (
+            participation.tontine.rounds.filter(status=Round.Status.OPEN, due_date__gte=today)
+            .exclude(
+                contributions__participation=participation,
+                contributions__status__in=[Contribution.Status.PENDING, Contribution.Status.CONFIRMED],
+            )
+            .select_related("tontine", "beneficiary__user")
+            .order_by("due_date")
+            .first()
+        )
+        if nxt and (my_next is None or nxt.due_date < my_next.due_date):
+            my_next = nxt
+    if my_next:
+        my_next.days_left = (my_next.due_date - today).days
+
     return {
         "tontines": tontines,
+        "my_next": my_next,
         "my_late": sorted(my_late, key=lambda r: r.due_date),
         "to_review": list(to_review[:20]),
         "to_review_count": to_review.count(),

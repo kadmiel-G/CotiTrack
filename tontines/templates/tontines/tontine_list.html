@@ -1,34 +1,40 @@
 {% extends "base.html" %}
-{% load coti %}
 {% block title %}Tontines{% endblock %}
 {% block content %}
 <div class="page-head">
-    <div><h1>Tontines</h1><p>Toutes les tontines dont tu es membre.</p></div>
+    <div><h1>Tontines</h1><p>Toutes les tontines dont tu es membre ou que tu organises.</p></div>
     <div class="actions">
-        <a class="btn" href="{% url 'tontine_create' %}">Créer une tontine</a>
+        <a class="btn" href="{% url 'tontine_create' %}">+ Créer</a>
         <a class="btn btn-secondary" href="{% url 'tontine_join' %}">Rejoindre</a>
     </div>
 </div>
-<section class="card">
-    {% if tontines %}
-    <div class="table-wrap">
-    <table class="stack">
-        <thead><tr><th>Nom</th><th>Cotisation</th><th>Fréquence</th><th>Organisée par</th><th>Statut</th></tr></thead>
-        <tbody>
-        {% for tontine in tontines %}
-            <tr>
-                <td><a href="{% url 'tontine_detail' tontine.pk %}">{{ tontine.name }}</a></td>
-                <td class="num" data-label="Cotisation">{{ tontine.contribution_amount|money:tontine.currency }}</td>
-                <td data-label="Fréquence">{{ tontine.get_frequency_display }}</td>
-                <td data-label="Organisée par">{{ tontine.created_by.username }}</td>
-                <td>{% include "tontines/_status_badge.html" %}</td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% else %}
-        <p class="empty">Aucune tontine pour l'instant. <a href="{% url 'tontine_create' %}">Crée la première</a> ou <a href="{% url 'tontine_join' %}">rejoins-en une avec un code</a>.</p>
-    {% endif %}
+
+{% if has_any %}
+<form class="list-tools" method="get" role="search">
+    <input type="hidden" name="filtre" value="{{ current }}">
+    <label class="sr-only" for="q">Rechercher une tontine</label>
+    <input id="q" type="search" name="q" value="{{ q }}" placeholder="Rechercher une tontine…">
+</form>
+<nav class="chips" aria-label="Filtrer">
+    {% for key, label, count in filters %}
+    <a href="?filtre={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}" {% if key == current %}aria-current="true"{% endif %}>{{ label }} <span class="num">{{ count }}</span></a>
+    {% endfor %}
+</nav>
+
+{% if tontines %}
+<div class="tontine-grid">
+    {% for tontine in tontines %}{% include "tontines/_tontine_card.html" %}{% endfor %}
+</div>
+{% else %}
+<p class="empty card">Aucune tontine ne correspond{% if q %} à « {{ q }} »{% endif %}. <a href="?">Tout afficher</a></p>
+{% endif %}
+
+{% else %}
+<section class="empty-state card">
+    <div class="empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="4.5" r="2"/></svg></div>
+    <h2>Aucune tontine pour l'instant</h2>
+    <p class="muted">Crée ta tontine en une minute : nom, montant, fréquence. Tu inviteras tes membres ensuite avec un code.</p>
+    <div class="actions"><a class="btn" href="{% url 'tontine_create' %}">Créer ma tontine</a><a class="btn btn-secondary" href="{% url 'tontine_join' %}">J'ai un code d'invitation</a></div>
 </section>
+{% endif %}
 {% endblock %}

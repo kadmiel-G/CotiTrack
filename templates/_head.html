@@ -11,6 +11,20 @@
             }
         } catch (e) {}
     </script>
+    <script>
+        /* Apparence choisie dans Paramètres (enregistrée sur cet appareil) : appliquée avant
+           l'affichage pour éviter un flash de la mauvaise couleur. */
+        (function () {
+            var d = document.documentElement, p = {};
+            try { p = JSON.parse(localStorage.getItem("ct-prefs") || "{}"); } catch (e) {}
+            var theme = p.theme || "system";
+            var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+            d.dataset.theme = dark ? "dark" : "light";
+            ["accent", "size", "font", "radius", "shadow", "motion", "density"].forEach(function (k) { if (p[k]) d.dataset[k] = p[k]; });
+            var fonts = { rounded: "Nunito:wght@400;600;800", readable: "Atkinson+Hyperlegible:wght@400;700" };
+            if (fonts[p.font]) document.write('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=' + fonts[p.font] + '&display=swap">');
+        })();
+    </script>
     <meta name="description" content="Ta tontine. Ton argent. Une transparence totale. CotiTrack suit les cotisations, les tours et la cagnotte de ta tontine.">
     <meta property="og:title" content="CotiTrack">
     <meta property="og:description" content="Ta tontine. Ton argent. Une transparence totale.">

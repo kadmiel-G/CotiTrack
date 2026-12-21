@@ -12,22 +12,9 @@
         <div class="topbar-inner">
             <a class="brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'home' %}{% endif %}">{% include "_brand.html" %}</a>
             {% if user.is_authenticated %}
-                {% with name=request.resolver_match.url_name %}
-                <nav class="nav nav-main" aria-label="Navigation principale">
-                    <a href="{% url 'dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
-                    <a href="{% url 'tontine_list' %}" {% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' or name == 'tontine_audit' or name == 'tontine_edit' %}aria-current="page"{% endif %}>Tontines</a>
-                    <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>Rejoindre</a>
-                    <a href="{% url 'subscription' %}" {% if name == 'subscription' or name == 'plans' or name == 'plan_choose' %}aria-current="page"{% endif %}>Abonnement</a>
-                    {% if user.is_staff %}<a href="{% url 'billing_admin' %}" {% if name == 'billing_admin' %}aria-current="page"{% endif %}>Admin</a>{% endif %}
-                </nav>
-                {% endwith %}
-                <div class="account">
-                    <a class="avatar" href="{% url 'profile' %}" title="Mon profil" aria-label="Mon profil">{% if user.first_name %}{{ user.first_name|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}{% else %}{{ user.username|slice:":2"|upper }}{% endif %}</a>
-                    <form method="post" action="{% url 'logout' %}">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-quiet btn-sm">Se déconnecter</button>
-                    </form>
-                </div>
+                <button type="button" class="menu-toggle" data-menu-open aria-haspopup="dialog" aria-controls="menu" aria-label="Ouvrir le menu">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </button>
             {% else %}
                 <nav class="nav" aria-label="Compte">
                     <a href="{% url 'login' %}">Se connecter</a>
@@ -36,6 +23,7 @@
             {% endif %}
         </div>
     </header>
+    {% if user.is_authenticated %}{% include "_menu.html" %}{% endif %}
     <main class="container" id="contenu">
         {% if messages %}
             <ul class="messages" role="status">

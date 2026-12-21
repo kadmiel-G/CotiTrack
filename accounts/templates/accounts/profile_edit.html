@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Modifier mon profil{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'profile' %}">← Mon profil</a>
+<div class="page-head"><div><h1>Modifier mon profil</h1><p>Ces informations sont visibles par les membres de tes tontines.</p></div></div>
+
+<form method="post" novalidate class="card form-narrow" data-avatar-form>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+
+    <div class="avatar-picker">
+        <span class="avatar avatar-xl" data-avatar-preview>{% if user.avatar %}<img src="{{ user.avatar }}" alt="">{% else %}{{ user.initials }}{% endif %}</span>
+        <div>
+            <label class="btn btn-secondary btn-sm" for="avatar-file">Choisir une photo</label>
+            <input id="avatar-file" type="file" accept="image/*" class="sr-only" data-avatar-file>
+            {{ form.avatar }}
+            {% if user.avatar %}
+            <label class="check small"><input type="checkbox" name="remove_avatar" data-avatar-remove> Retirer la photo</label>
+            {% endif %}
+            <p class="help" data-avatar-status>JPEG ou PNG. La photo est recadrée en carré et allégée avant l'envoi.</p>
+            {% if form.avatar.errors %}<ul class="errorlist">{% for e in form.avatar.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+    </div>
+
+    <div class="form-row">
+        {% include "tontines/_field.html" with field=form.first_name %}
+        {% include "tontines/_field.html" with field=form.last_name %}
+    </div>
+    {% include "tontines/_field.html" with field=form.bio %}
+    {% include "tontines/_field.html" with field=form.city %}
+
+    <h2 class="form-section">Téléphone et SMS</h2>
+    {% include "tontines/_field.html" with field=form.phone %}
+    <div class="field">
+        <label class="check">{{ form.sms_opt_in }} {{ form.sms_opt_in.label }}</label>
+        <span class="help">{{ form.sms_opt_in.help_text }} Rappels avant chaque échéance et confirmation de tes cotisations. L'envoi des SMS arrive bientôt : ton choix est déjà enregistré.</span>
+        {% if form.sms_opt_in.errors %}<ul class="errorlist">{% for e in form.sms_opt_in.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+
+    <div class="actions">
+        <button class="btn" type="submit">Enregistrer</button>
+        <a class="btn btn-secondary" href="{% url 'profile' %}">Annuler</a>
+    </div>
+</form>
+<script src="{% static 'js/avatar.js' %}" defer></script>
+{% endblock %}

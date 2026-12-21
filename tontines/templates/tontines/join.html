@@ -1,12 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Rejoindre une tontine{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Rejoindre une tontine</h1><p>Demande le code d'invitation à l'organisateur de la tontine.</p></div></div>
-<section class="card form-narrow">
-    <form method="post">
+<a class="back" href="{% url 'tontine_list' %}">← Tontines</a>
+<section class="join card">
+    <div class="empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 7H7a5 5 0 0 0 0 10h3M14 7h3a5 5 0 0 1 0 10h-3M8.5 12h7"/></svg></div>
+    <h1>Rejoindre une tontine</h1>
+    <p class="muted">Entre le code d'invitation que l'organisateur t'a envoyé (par WhatsApp, SMS…).</p>
+    <form method="post" novalidate>
         {% csrf_token %}
-        {% include "tontines/_field.html" with field=form.code %}
-        <button class="btn" type="submit">Rejoindre la tontine</button>
+        {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+        <label class="sr-only" for="{{ form.code.id_for_label }}">{{ form.code.label }}</label>
+        <input class="code-input" type="text" name="code" id="{{ form.code.id_for_label }}" value="{{ form.code.value|default:'' }}"
+               maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7M2QX9P" required>
+        {% if form.code.errors %}<ul class="errorlist">{% for e in form.code.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        <button class="btn btn-block" type="submit">Rejoindre la tontine</button>
     </form>
+    <ol class="join-steps">
+        <li><strong>Demande le code</strong> à l'organisateur de la tontine.</li>
+        <li><strong>Entre-le ici</strong> : tu deviens membre tout de suite.</li>
+        <li><strong>Cotise et déclare</strong> tes paiements : l'organisateur les confirme.</li>
+    </ol>
+    <p class="small muted">Pas de code ? <a href="{% url 'tontine_create' %}">Crée ta propre tontine</a>.</p>
 </section>
 {% endblock %}

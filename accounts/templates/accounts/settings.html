@@ -1,34 +1,125 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Paramètres{% endblock %}
 {% block content %}
-<a class="back" href="{% url 'profile' %}">← Mon profil</a>
 <div class="page-head">
     <div>
         <h1>Paramètres</h1>
-        <p>Tes informations personnelles et la sécurité de ton compte.</p>
+        <p>Apparence de l'application, compte et sécurité.</p>
     </div>
 </div>
 
-<section class="card form-narrow" id="infos">
-    <div class="card-header"><h2>Informations personnelles</h2></div>
+<nav class="settings-tabs" aria-label="Sections">
+    <a href="#apparence">Apparence</a><a href="#compte">Compte</a><a href="#securite">Sécurité</a>
+</nav>
+
+<section class="card" id="apparence" data-prefs>
+    <div class="card-header">
+        <h2>Apparence</h2>
+        <button type="button" class="btn btn-quiet btn-sm" data-prefs-reset>Rétablir par défaut</button>
+    </div>
+    <p class="small muted">Enregistrée sur cet appareil et appliquée tout de suite.</p>
+
+    <div class="pref-preview" aria-hidden="true">
+        <div class="pref-preview-card">
+            <strong>Tontine du marché</strong>
+            <span class="meta">10 000 FCFA · mensuelle</span>
+            <div class="progress"><span style="width:62%"></span></div>
+            <span class="btn btn-sm">Déclarer mon paiement</span>
+        </div>
+    </div>
+
+    <fieldset class="pref">
+        <legend>Thème</legend>
+        <div class="seg">
+            <label><input type="radio" name="theme" value="system"><span>Automatique</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Clair</span></label>
+            <label><input type="radio" name="theme" value="dark"><span>Sombre</span></label>
+        </div>
+    </fieldset>
+
+    <fieldset class="pref">
+        <legend>Couleur principale</legend>
+        <div class="swatches">
+            <label title="Bleu CotiTrack"><input type="radio" name="accent" value=""><span style="--sw:#0057e6"></span><small>Bleu</small></label>
+            <label title="Vert"><input type="radio" name="accent" value="green"><span style="--sw:#0b8a43"></span><small>Vert</small></label>
+            <label title="Violet"><input type="radio" name="accent" value="violet"><span style="--sw:#6d3fe0"></span><small>Violet</small></label>
+            <label title="Orange"><input type="radio" name="accent" value="orange"><span style="--sw:#d9530f"></span><small>Orange</small></label>
+            <label title="Rose"><input type="radio" name="accent" value="rose"><span style="--sw:#d0306f"></span><small>Rose</small></label>
+            <label title="Encre"><input type="radio" name="accent" value="ink"><span style="--sw:#1f2a44"></span><small>Encre</small></label>
+        </div>
+    </fieldset>
+
+    <fieldset class="pref">
+        <legend>Police</legend>
+        <div class="seg seg-wrap">
+            <label><input type="radio" name="font" value=""><span style="font-family:Figtree,sans-serif">CotiTrack</span></label>
+            <label><input type="radio" name="font" value="system"><span style="font-family:system-ui,sans-serif">Système</span></label>
+            <label><input type="radio" name="font" value="rounded"><span>Arrondie</span></label>
+            <label><input type="radio" name="font" value="readable"><span>Très lisible</span></label>
+        </div>
+    </fieldset>
+
+    <fieldset class="pref">
+        <legend>Taille du texte</legend>
+        <div class="seg">
+            <label><input type="radio" name="size" value="sm"><span style="font-size:.85rem">A</span></label>
+            <label><input type="radio" name="size" value=""><span style="font-size:1rem">A</span></label>
+            <label><input type="radio" name="size" value="lg"><span style="font-size:1.15rem">A</span></label>
+            <label><input type="radio" name="size" value="xl"><span style="font-size:1.3rem">A</span></label>
+        </div>
+    </fieldset>
+
+    <div class="pref-grid">
+        <fieldset class="pref">
+            <legend>Coins des cartes et des champs</legend>
+            <div class="seg">
+                <label><input type="radio" name="radius" value="square"><span>Carrés</span></label>
+                <label><input type="radio" name="radius" value=""><span>Standard</span></label>
+                <label><input type="radio" name="radius" value="round"><span>Arrondis</span></label>
+            </div>
+        </fieldset>
+        <fieldset class="pref">
+            <legend>Ombres</legend>
+            <div class="seg">
+                <label><input type="radio" name="shadow" value=""><span>Aucune</span></label>
+                <label><input type="radio" name="shadow" value="soft"><span>Douces</span></label>
+                <label><input type="radio" name="shadow" value="strong"><span>Marquées</span></label>
+            </div>
+        </fieldset>
+        <fieldset class="pref">
+            <legend>Densité</legend>
+            <div class="seg">
+                <label><input type="radio" name="density" value=""><span>Confortable</span></label>
+                <label><input type="radio" name="density" value="compact"><span>Compacte</span></label>
+            </div>
+        </fieldset>
+        <fieldset class="pref">
+            <legend>Animations</legend>
+            <div class="seg">
+                <label><input type="radio" name="motion" value=""><span>Normales</span></label>
+                <label><input type="radio" name="motion" value="reduce"><span>Réduites</span></label>
+            </div>
+        </fieldset>
+    </div>
+</section>
+
+<section class="card form-narrow" id="compte">
+    <div class="card-header"><h2>Compte</h2><a href="{% url 'profile_edit' %}">Modifier mon profil</a></div>
     <form method="post" novalidate>
         {% csrf_token %}
-        <input type="hidden" name="form" value="profile">
+        <input type="hidden" name="form" value="email">
         <div class="field">
-            <label>Nom d'utilisateur</label>
-            <input type="text" value="{{ user.username }}" disabled aria-describedby="username-help">
+            <label for="username">Nom d'utilisateur</label>
+            <input id="username" type="text" value="{{ user.username }}" disabled aria-describedby="username-help">
             <span class="help" id="username-help">Il sert à te connecter et à t'ajouter dans une tontine : il ne se change pas.</span>
         </div>
-        <div class="form-row">
-            {% include "tontines/_field.html" with field=profile_form.first_name %}
-            {% include "tontines/_field.html" with field=profile_form.last_name %}
-        </div>
-        {% include "tontines/_field.html" with field=profile_form.email %}
+        {% include "tontines/_field.html" with field=email_form.email %}
         <div class="actions"><button class="btn" type="submit">Enregistrer</button></div>
     </form>
 </section>
 
-<section class="card form-narrow" id="mot-de-passe">
+<section class="card form-narrow" id="securite">
     <div class="card-header"><h2>Mot de passe</h2></div>
     <form method="post" novalidate>
         {% csrf_token %}
@@ -49,4 +140,5 @@
         <button type="submit" class="btn btn-secondary">Se déconnecter</button>
     </form>
 </section>
+<script src="{% static 'js/prefs.js' %}" defer></script>
 {% endblock %}

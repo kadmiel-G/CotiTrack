@@ -7,6 +7,7 @@ from django.contrib.auth.forms import (
 )
 
 from .models import User
+from .profile_utils import format_phone, normalize_phone, validate_avatar
 
 
 class SignUpForm(UserCreationForm):
@@ -57,19 +58,81 @@ class ResetPasswordForm(PasswordResetForm):
 
 
 class ProfileForm(forms.ModelForm):
-    """Informations personnelles modifiables depuis « Paramètres »."""
+    """Profil public dans les tontines : photo, nom, bio, ville, téléphone."""
+
+    avatar = forms.CharField(required=False, widget=forms.HiddenInput)
+    remove_avatar = forms.BooleanField(required=False, label="Retirer la photo")
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "bio", "city", "phone", "sms_opt_in")
+        labels = {
+            "first_name": "Prénom",
+            "last_name": "Nom",
+            "bio": "Bio",
+            "city": "Ville",
+            "phone": "Téléphone",
+            "sms_opt_in": "Recevoir les rappels et confirmations par SMS",
+        }
+        widgets = {"bio": forms.Textarea(attrs={"rows": 3, "maxlength": 160})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        attrs = {
+            "first_name": {"autocomplete": "given-name"},
+            "last_name": {"autocomplete": "family-name"},
+            "city": {"autocomplete": "address-level2", "placeholder": "Cotonou"},
+            "phone": {"autocomplete": "tel", "inputmode": "tel", "placeholder": "+229 01 97 00 00 00"},
+            "bio": {"placeholder": "Ex. : Organisatrice de tontines au marché Dantokpa depuis 2018."},
+        }
+        for name, a in attrs.items():
+            self.fields[name].widget.attrs.update(a)
+        self.fields["bio"].help_text = "160 caractères au plus. Visible par les membres de tes tontines."
+        self.fields["phone"].help_text = "Format international. Les numéros béninois commencent par 01."
+        self.fields["sms_opt_in"].help_text = "Tu peux changer d'avis à tout moment."
+        if self.instance.phone:
+            self.initial["phone"] = format_phone(self.instance.phone)
+
+    def clean_phone(self):
+        value = normalize_phone(self.cleaned_data.get("phone", ""))
+        if value and User.objects.filter(phone=value).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Ce numéro est déjà utilisé par un autre compte.")
+        return value
+
+    def clean_avatar(self):
+        value = self.cleaned_data.get("avatar", "")
+        return validate_avatar(value) if value else ""
+
+    def clean(self):
+        data = super().clean()
+        if data.get("sms_opt_in") and not data.get("phone"):
+            self.add_error("phone", "Indique ton numéro pour recevoir les SMS.")
+        return data
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        if self.cleaned_data.get("remove_avatar"):
+            user.avatar = ""
+        elif self.cleaned_data.get("avatar"):
+            user.avatar = self.cleaned_data["avatar"]
+        if "phone" in self.changed_data:
+            user.phone_verified = False  # un nouveau numéro devra être vérifié
+        if commit:
+            user.save()
+        return user
+
+
+class EmailForm(forms.ModelForm):
+    """Adresse e-mail du compte (Paramètres → Compte)."""
 
     email = forms.EmailField(required=True, label="Adresse e-mail")
 
     class Meta:
         model = User
-        fields = ("first_name", "last_name", "email")
-        labels = {"first_name": "Prénom", "last_name": "Nom"}
+        fields = ("email",)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["first_name"].widget.attrs.update({"autocomplete": "given-name"})
-        self.fields["last_name"].widget.attrs.update({"autocomplete": "family-name"})
         self.fields["email"].widget.attrs.update({"autocomplete": "email"})
         self.fields["email"].help_text = "Sert à récupérer ton mot de passe si tu l'oublies."
 

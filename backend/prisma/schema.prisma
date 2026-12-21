@@ -21,6 +21,12 @@ model accounts_user {
   is_active                                                                 Boolean
   date_joined                                                               DateTime                         @db.Timestamptz(6)
   role                                                                      String                           @db.VarChar(20)
+  phone                                                                     String                           @default("") @db.VarChar(20)
+  phone_verified                                                            Boolean                          @default(false)
+  sms_opt_in                                                                Boolean                          @default(false)
+  bio                                                                       String                           @default("") @db.VarChar(160)
+  city                                                                      String                           @default("") @db.VarChar(80)
+  avatar                                                                    String                           @default("")
   accounts_user_groups                                                      accounts_user_groups[]
   accounts_user_user_permissions                                            accounts_user_user_permissions[]
   billing_billingauditlog                                                   billing_billingauditlog[]

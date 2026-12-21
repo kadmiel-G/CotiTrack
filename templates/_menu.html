@@ -1,0 +1,39 @@
+{% load static %}
+{% with name=request.resolver_match.url_name %}
+<dialog class="drawer" id="menu" aria-label="Menu">
+    <div class="drawer-head">
+        <a class="drawer-user" href="{% url 'profile' %}">
+            {% include "_avatar.html" with u=user size="md" %}
+            <span><strong>{{ user.display_name }}</strong><small>@{{ user.username }}</small></span>
+        </a>
+        <button type="button" class="drawer-close" data-menu-close aria-label="Fermer le menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+    </div>
+    <nav class="drawer-nav" aria-label="Navigation principale">
+        <a href="{% url 'dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg>Tableau de bord</a>
+        <a href="{% url 'tontine_list' %}" {% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' or name == 'tontine_audit' or name == 'tontine_edit' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="4.5" r="2"/></svg>Tontines</a>
+        <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7H7a5 5 0 0 0 0 10h3M14 7h3a5 5 0 0 1 0 10h-3M8.5 12h7"/></svg>Rejoindre</a>
+        <a href="{% url 'tontine_create' %}" {% if name == 'tontine_create' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>Créer une tontine</a>
+        <a href="{% url 'plans' %}" {% if name == 'subscription' or name == 'plans' or name == 'plan_choose' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.6 9l5.9.6-4.4 4 1.3 5.9L12 16.5l-5.4 3 1.3-5.9-4.4-4 5.9-.6z"/></svg>Abonnement</a>
+        <a href="{% url 'settings' %}" {% if name == 'settings' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>Paramètres</a>
+        <a href="{% url 'profile' %}" {% if name == 'profile' or name == 'profile_edit' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5a7 7 0 0 1 14 0"/></svg>Profil</a>
+        {% if user.is_staff %}
+        <a href="{% url 'billing_admin' %}" {% if name == 'billing_admin' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Administration</a>
+        {% endif %}
+    </nav>
+    <form class="drawer-foot" method="post" action="{% url 'logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-secondary btn-block">Se déconnecter</button>
+    </form>
+</dialog>
+{% endwith %}
+<script src="{% static 'js/menu.js' %}" defer></script>

@@ -1,0 +1,2 @@
+{# Avatar : photo si elle existe, sinon initiales. Paramètres : u (utilisateur), size (sm|md|lg|xl). #}
+<span class="avatar avatar-{{ size|default:'sm' }}" aria-hidden="true">{% if u.avatar %}<img src="{{ u.avatar }}" alt="">{% else %}{{ u.initials }}{% endif %}</span>

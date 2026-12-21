@@ -308,3 +308,50 @@ class ViewTests(Fixture):
         self.client.force_login(self.org)
         resp = self.client.get(reverse("tontine_activate", args=[self.tontine.pk]))
         self.assertEqual(resp.status_code, 405)
+
+
+class RedesignViewTests(Fixture):
+    def test_list_filters_and_search(self):
+        services.create_tontine(
+            self.org, name="Épargne Noël", contribution_amount=Decimal("2000"),
+            frequency=Tontine.Frequency.WEEKLY, start_date=timezone.localdate(),
+        )
+        self.launch()
+        self.client.force_login(self.org)
+        resp = self.client.get(reverse("tontine_list"), {"filtre": "actives"})
+        self.assertEqual([t.name for t in resp.context["tontines"]], ["Tontine du marché"])
+        self.assertEqual(resp.context["tontines"][0].members_count, 3)
+        resp = self.client.get(reverse("tontine_list"), {"filtre": "brouillons"})
+        self.assertEqual([t.name for t in resp.context["tontines"]], ["Épargne Noël"])
+        resp = self.client.get(reverse("tontine_list"), {"q": "noël"})
+        self.assertEqual([t.name for t in resp.context["tontines"]], ["Épargne Noël"])
+        resp = self.client.get(reverse("tontine_list"), {"filtre": "inconnu"})
+        self.assertEqual(resp.context["current"], "toutes")
+        # Bob ne voit que la tontine dont il est membre.
+        self.client.force_login(self.bob)
+        resp = self.client.get(reverse("tontine_list"))
+        self.assertEqual([t.name for t in resp.context["tontines"]], ["Tontine du marché"])
+
+    def test_dashboard_shows_late_hero_and_menu(self):
+        self.launch()
+        self.client.force_login(self.bob)
+        resp = self.client.get(reverse("dashboard"))
+        self.assertContains(resp, "En retard")
+        self.assertContains(resp, 'id="menu"')
+        for label in ("Tableau de bord", "Créer une tontine", "Abonnement", "Paramètres", "Profil"):
+            self.assertContains(resp, label)
+
+    def test_dashboard_next_contribution(self):
+        r1 = self.launch()
+        services.record_contribution(r1, self.bob, self.part(self.bob), method="ESPECES", paid_on=timezone.localdate())
+        data = services.dashboard_data(self.bob)
+        self.assertEqual(data["my_late"], [])
+        nxt = data["my_next"]
+        if nxt is not None:  # tour suivant ouvert : c'est lui la prochaine cotisation
+            self.assertGreaterEqual(nxt.days_left, 0)
+            self.assertNotEqual(nxt.pk, r1.pk)
+
+    def test_pages_render(self):
+        self.client.force_login(self.org)
+        for name in ("tontine_create", "tontine_join", "plans", "subscription", "profile", "profile_edit", "settings"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)

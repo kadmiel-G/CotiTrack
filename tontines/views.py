@@ -3,6 +3,8 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -75,8 +77,34 @@ def dashboard(request):
 
 @login_required
 def tontine_list(request):
-    tontines = services.visible_tontines(request.user)
-    return render(request, "tontines/tontine_list.html", {"tontines": tontines})
+    members = (
+        Participation.objects.filter(tontine=OuterRef("pk"), status=Participation.Status.ACTIVE)
+        .order_by().values("tontine").annotate(n=Count("pk")).values("n")
+    )
+    all_tontines = services.visible_tontines(request.user).annotate(
+        members_count=Coalesce(Subquery(members), 0)
+    )
+    filters = {
+        "toutes": ("Toutes", Q()),
+        "actives": ("Actives", Q(status=Tontine.Status.ACTIVE)),
+        "organise": ("J'organise", Q(created_by=request.user)),
+        "brouillons": ("Brouillons", Q(status=Tontine.Status.DRAFT)),
+        "terminees": ("Terminées", Q(status__in=[Tontine.Status.COMPLETED, Tontine.Status.ARCHIVED])),
+    }
+    current = request.GET.get("filtre", "toutes")
+    if current not in filters:
+        current = "toutes"
+    q = request.GET.get("q", "").strip()[:80]
+    tontines = all_tontines.filter(filters[current][1])
+    if q:
+        tontines = tontines.filter(name__icontains=q)
+    return render(request, "tontines/tontine_list.html", {
+        "tontines": tontines.order_by("-created_at"),
+        "filters": [(key, label, all_tontines.filter(cond).count()) for key, (label, cond) in filters.items()],
+        "current": current,
+        "q": q,
+        "has_any": all_tontines.exists(),
+    })
 
 
 # ---------------------------------------------------------------------------
