@@ -21,5 +21,7 @@ class User(AbstractUser):
 
     @property
     def is_guest(self):
-        """Membre ajouté par un organisateur, sans accès à l'application."""
-        return not self.has_usable_password()
+        """Membre ajouté par un organisateur, sans accès à l'application.
+
+        Un compte Google ou Apple n'a pas de mot de passe non plus, mais il se connecte."""
+        return not self.has_usable_password() and not self.socialaccount_set.exists()

@@ -1,0 +1,10 @@
+{% extends "auth_base.html" %}
+{# Affiché seulement si on ouvre l'adresse de connexion directement, sans passer par le bouton. #}
+{% block title %}Connexion{% endblock %}
+{% block form %}
+<h1>Continuer avec {{ provider.name }}</h1>
+<form method="post">
+    {% csrf_token %}
+    <button class="btn btn-block" type="submit">Continuer</button>
+</form>
+{% endblock %}

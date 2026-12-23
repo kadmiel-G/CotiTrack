@@ -76,3 +76,19 @@ class ResetPasswordForm(PasswordResetForm):
 
     def get_users(self, email):
         return super().get_users(email.strip())
+
+
+class SocialNameForm(forms.Form):
+    """Nom à afficher quand Google ou Apple n'en transmet pas."""
+
+    name = forms.CharField(
+        max_length=150, label="Ton nom ou surnom",
+        help_text="Celui que ton groupe connaît, par exemple Maman Rachidath.",
+        widget=forms.TextInput(attrs={"autocomplete": "name", "autofocus": True}),
+    )
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        if not available_username(name):
+            raise forms.ValidationError("Écris ton nom avec au moins une lettre ou un chiffre.")
+        return name

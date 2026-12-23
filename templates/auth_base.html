@@ -17,6 +17,11 @@
     </aside>
     <main class="auth-form">
         <a class="brand" href="{% url 'home' %}">{% include "_brand.html" %}</a>
+        {% if messages %}
+            <ul class="messages" role="status">
+                {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+            </ul>
+        {% endif %}
         {% block form %}{% endblock %}
         <p class="security">CotiTrack ne conserve aucun argent : l'application garde seulement la trace des cotisations.</p>
     </main>
