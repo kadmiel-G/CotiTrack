@@ -880,3 +880,50 @@ class BusinessTests(Fixture):
             "frequency": "MENSUELLE", "start_date": timezone.localdate().isoformat(),
         })
         self.assertEqual(Tontine.objects.get(name="Atelier").group_type, "TRAVAIL")
+
+
+class ScreenTests(Fixture):
+    """Liste des tontines, page d'un tour et invitation."""
+
+    def test_list_groups_tontines_by_status(self):
+        self.client.force_login(self.org)
+        page = self.client.get(reverse("tontine_list"))
+        self.assertEqual([title for title, _ in page.context["groups"]], ["En préparation"])
+        self.launch()
+        page = self.client.get(reverse("tontine_list"))
+        self.assertEqual([title for title, _ in page.context["groups"]], ["En cours"])
+        self.assertContains(page, "Collecté pour le tour 1")
+
+    def test_empty_list_offers_to_start(self):
+        self.client.force_login(make_user("seule"))
+        self.assertContains(self.client.get(reverse("tontine_list")), "Ta première tontine")
+
+    def test_payments_to_confirm_come_first(self):
+        r1 = self.launch()
+        services.record_contribution(
+            r1, self.carla, self.part(self.carla), amount=Decimal("1000"),
+            method=Contribution.Method.CASH, paid_on=timezone.localdate(),
+        )
+        self.client.force_login(self.org)
+        rows = self.client.get(reverse("round_detail", args=[r1.pk])).context["rows"]
+        self.assertEqual(rows[0]["participation"].user, self.carla)
+
+    def test_member_sees_the_form_before_the_list(self):
+        r1 = self.launch()
+        url = reverse("round_detail", args=[r1.pk])
+        self.client.force_login(self.bob)
+        page = self.client.get(url).content.decode()
+        self.assertEqual(page.count("Déclarer mon paiement</h2>"), 1)
+        self.assertLess(page.index("Déclarer mon paiement</h2>"), page.index("Qui a payé ?"))
+        self.client.force_login(self.org)
+        page = self.client.get(url).content.decode()
+        self.assertEqual(page.count("Enregistrer une cotisation</h2>"), 1)
+        self.assertGreater(page.index("Enregistrer une cotisation</h2>"), page.index("Qui a payé ?"))
+
+    def test_invitation_only_shows_the_organizer(self):
+        services.add_member(self.tontine, self.bob, self.bob)
+        services.add_member(self.tontine, self.org, self.carla)
+        page = self.client.get(reverse("tontine_join"), {"code": self.tontine.invite_code})
+        self.assertContains(page, self.tontine.created_by.display_name)
+        for member in (self.bob, self.carla):
+            self.assertNotContains(page, member.display_name)

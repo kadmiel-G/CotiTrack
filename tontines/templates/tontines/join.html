@@ -3,11 +3,12 @@
 {% block title %}Rejoindre une tontine{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Rejoindre une tontine</h1><p>{% if invited %}{{ invited.created_by.display_name }} t'invite dans <strong>{{ invited.name }}</strong> : {{ invited.contribution_amount|money:invited.currency }} par membre, {{ invited.get_frequency_display|lower }}.{% else %}Demande le code d'invitation à l'organisateur de la tontine.{% endif %}</p></div></div>
-<section class="card form-narrow">
+<section class="card form-narrow join-card">
+    <span class="faces-stack" aria-hidden="true">{% face "foulard" %}{% face "barbe" %}{% face "voile" %}{% face "afro" %}</span>
     <form method="post">
         {% csrf_token %}
         {% include "tontines/_field.html" with field=form.code %}
-        <button class="btn" type="submit">Rejoindre la tontine</button>
+        <button class="btn btn-block" type="submit">Rejoindre la tontine</button>
     </form>
 </section>
 {% endblock %}

@@ -8,7 +8,7 @@
         <h1>Tour {{ round.number }}
             {% if round.status == "CLOTURE" %}<span class="badge badge-success">Clôturé</span>{% elif status.is_late %}<span class="badge badge-danger">Échéance dépassée</span>{% else %}<span class="badge badge-primary">Ouvert</span>{% endif %}
         </h1>
-        <p>La cagnotte va à <strong>{{ round.beneficiary.user.display_name }}</strong>. Échéance le {{ round.due_date|date:"j F Y" }}.
+        <p>Échéance le {{ round.due_date|date:"j F Y" }}.
         {% if round.closed_at %}Clôturé le {{ round.closed_at|date:"j M Y à H:i" }} par {{ round.closed_by.display_name }}.{% endif %}</p>
     </div>
     <div class="actions">
@@ -28,37 +28,41 @@
     {% elif not round.beneficiary.user.is_guest %}<div class="notice">{{ round.beneficiary.user.display_name }} n'a pas encore confirmé avoir reçu la cagnotte.</div>{% endif %}
 {% endif %}
 
-<div class="stats">
-    <div class="stat"><div class="label">Collecté et confirmé</div><div class="value num is-gold">{{ status.collected|money:tontine.currency }}</div></div>
-    <div class="stat"><div class="label">Attendu</div><div class="value num">{{ status.expected|money:tontine.currency }}</div></div>
-    <div class="stat"><div class="label">En attente</div><div class="value">{{ status.pending|length }}</div></div>
-    <div class="stat"><div class="label">Reste à recevoir</div><div class="value num{% if status.missing %} is-alert{% endif %}">{{ status.missing|money:tontine.currency }}</div></div>
-</div>
+<section class="lead lead-round">
+    {% user_face round.beneficiary.user %}
+    <div>
+        <h2>La cagnotte va à {% if is_beneficiary %}toi{% else %}{{ round.beneficiary.user.display_name }}{% endif %}</h2>
+        <p class="pay-amount num">{{ status.collected|money:tontine.currency }}</p>
+        <p class="num">sur {{ status.expected|money:tontine.currency }}</p>
+    </div>
+    <div class="progress" role="progressbar" aria-label="Montant confirmé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ status.collected|percent:status.expected }}"><span style="width:{{ status.collected|percent:status.expected }}%"></span></div>
+    <p class="round-left">{% if status.missing %}Reste <strong class="num">{{ status.missing|money:tontine.currency }}</strong> à recevoir{% if status.pending %}, {{ status.pending|length }} paiement{{ status.pending|length|pluralize }} à confirmer{% endif %}.{% else %}Tout le monde a payé.{% endif %}</p>
+</section>
+
+{% if form and not can_collect %}{% include "tontines/_contribution_form.html" %}{% endif %}
 
 <section class="card">
-    <div class="card-header"><h2>Cotisations des membres</h2></div>
-    <div class="table-wrap">
-    <table class="stack">
-        <thead><tr><th>Membre</th><th>Payé</th><th>Statut</th><th>Versements</th></tr></thead>
-        <tbody>
-        {% for row in status.rows %}
-            {% with p=row.participation %}
-            <tr>
-                <td><strong>{{ p.user.display_name }}</strong>{% if p.user_id == request.user.pk %} <span class="small muted">c'est toi</span>{% endif %}{% if p.has_left %} <span class="badge badge-plain">Remplacé depuis</span>{% endif %}</td>
-                <td class="num" data-label="Payé">{{ row.paid|money }} <span class="muted">sur {{ status.due|money:tontine.currency }}</span></td>
-                <td data-label="Statut">
-                    {% if row.state == "paid" %}<span class="badge badge-success">Payé</span>
-                    {% elif row.state == "pending" %}<span class="badge badge-warning">En attente</span>
-                    {% elif row.state == "partial" %}<span class="badge badge-warning">Partiel, reste {{ row.remaining|money:tontine.currency }}</span>
-                    {% else %}<span class="badge badge-danger">Non payé</span>{% endif %}
-                </td>
-                <td>{% include "tontines/_payments.html" %}</td>
-            </tr>
-            {% endwith %}
+    <div class="card-header"><h2>Qui a payé ?</h2><span class="muted num">{{ status.confirmed|length }} sur {{ rows|length }}</span></div>
+    <ul class="list payers">
+        {% for row in rows %}
+        {% with p=row.participation %}
+        <li>
+            {% user_face p.user %}
+            <div class="grow">
+                <strong>{{ p.user.display_name }}</strong>{% if p.user_id == request.user.pk %} <span class="small muted">c'est toi</span>{% endif %}{% if p.has_left %} <span class="badge badge-plain">Remplacé depuis</span>{% endif %}
+                <div class="meta num">{{ row.paid|money }} sur {{ status.due|money:tontine.currency }}</div>
+            </div>
+            {% if row.state == "paid" %}<span class="badge badge-paid">Payé</span>
+            {% elif row.state == "pending" %}<span class="badge badge-warning">À confirmer</span>
+            {% elif row.state == "partial" %}<span class="badge badge-warning badge-partial">Partiel, reste {{ row.remaining|money:tontine.currency }}</span>
+            {% elif status.is_late %}<span class="badge badge-danger">En retard</span>
+            {% else %}<span class="badge">Pas encore</span>{% endif %}
+            {% if row.state == "pending" %}<div class="payer-payments">{% include "tontines/_payments.html" %}</div>
+            {% elif row.contributions %}<details class="payer-payments"><summary class="small">Voir {% if row.contributions|length == 1 %}le versement{% else %}les {{ row.contributions|length }} versements{% endif %}</summary>{% include "tontines/_payments.html" %}</details>{% endif %}
+        </li>
+        {% endwith %}
         {% endfor %}
-        </tbody>
-    </table>
-    </div>
+    </ul>
 </section>
 
 {% if reminders %}
@@ -81,25 +85,7 @@
 {% if my_row and my_row.state == "paid" and round.status == "OUVERT" and not form %}
     <section class="card"><p class="empty">Tu as tout payé pour ce tour. Merci !</p></section>
 {% endif %}
-{% if form %}
-    <section class="card">
-        <div class="card-header"><h2>{% if can_collect %}Enregistrer une cotisation{% else %}Déclarer mon paiement{% endif %}</h2></div>
-        <p class="muted">{% if can_collect %}Le versement est confirmé directement. Tu peux saisir une partie du montant.{% else %}Un collecteur confirmera ta déclaration. Tu peux payer en plusieurs fois.{% endif %}</p>
-        <form method="post" action="{% url 'contribution_add' round.pk %}" novalidate>
-            {% csrf_token %}
-            {% if form.participation.is_hidden %}{{ form.participation }}{% else %}{% include "tontines/_field.html" with field=form.participation %}{% endif %}
-            <div class="form-row">
-                {% include "tontines/_field.html" with field=form.amount %}
-                {% include "tontines/_field.html" with field=form.method %}
-            </div>
-            <div class="form-row">
-                {% include "tontines/_field.html" with field=form.paid_on %}
-                {% include "tontines/_field.html" with field=form.reference %}
-            </div>
-            <button class="btn" type="submit">{% if can_collect %}Enregistrer{% else %}Déclarer{% endif %}</button>
-        </form>
-    </section>
-{% endif %}
+{% if form and can_collect %}{% include "tontines/_contribution_form.html" %}{% endif %}
 
 {% if can_collect and round.status == "OUVERT" and tontine.status == "ACTIVE" %}
     <section class="card">

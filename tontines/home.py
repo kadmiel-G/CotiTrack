@@ -64,6 +64,22 @@ def _next_payment(user, today):
     return best
 
 
+def tontine_cards(tontines):
+    """Une tontine en bref : tour en cours, montant collecté et trois visages."""
+    cards = []
+    for tontine in tontines:
+        current = services.current_round(tontine)
+        status = services.round_status(current) if current else None
+        members = status["members"] if status else list(
+            tontine.active_participations().select_related("user")
+        )
+        cards.append({
+            "tontine": tontine, "round": current, "status": status,
+            "members_count": len(members), "faces": [p.user for p in members[:FACES]],
+        })
+    return cards
+
+
 def home_data(user):
     today = timezone.localdate()
     data = services.dashboard_data(user)
@@ -74,17 +90,6 @@ def home_data(user):
     data["also_to_pay"] = urgent[1:]
     data["next_payout"] = _next_payout(user, today)
 
-    cards = []
-    for tontine in data["tontines"][:CARDS]:
-        current = services.current_round(tontine)
-        status = services.round_status(current) if current else None
-        members = status["members"] if status else list(
-            tontine.active_participations().select_related("user")[:FACES]
-        )
-        cards.append({
-            "tontine": tontine, "round": current, "status": status,
-            "faces": [p.user for p in members[:FACES]],
-        })
-    data["cards"] = cards
+    data["cards"] = tontine_cards(data["tontines"][:CARDS])
     data["has_business"] = business_tontines(user).exists()
     return data

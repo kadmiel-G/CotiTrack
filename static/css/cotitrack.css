@@ -103,10 +103,9 @@ strong { font-weight: 700; }
 .nav-main { margin-left: 8px; }
 .account { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .account form { margin: 0; }
-.avatar {
-  display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
-  background: var(--indigo-wash); color: var(--indigo); font: 750 .8rem/1 var(--font-display);
-}
+.account-face { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+.account-face:hover { text-decoration: none; }
+.account-face .face { --w: 34px; }
 
 /* --- Barre d'onglets mobile ---------------------------------------------- */
 .tabbar { display: none; }
@@ -280,7 +279,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--indigo); box-sha
 
 /* --- Progression de la collecte ------------------------------------------- */
 .progress { height: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
-.progress > span { display: block; height: 100%; background: var(--green-bright); border-radius: 99px; }
+.progress > span { display: block; height: 100%; background: var(--indigo); border-radius: 99px; }
 .collect { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
 .collect strong { font: 750 1.9rem/1 var(--font-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 
@@ -293,9 +292,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--indigo); box-sha
 
 /* --- Journal ---------------------------------------------------------------- */
 .timeline { list-style: none; margin: 0; padding: 0; }
-.timeline li { position: relative; padding: 0 0 18px 22px; border-left: 2px solid var(--line); margin-left: 5px; }
-.timeline li:last-child { padding-bottom: 0; border-left-color: transparent; }
-.timeline li::before { content: ""; position: absolute; left: -7px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--indigo); }
+.timeline li { position: relative; display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding-bottom: 20px; }
+.timeline li::before { content: ""; position: absolute; left: 15px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.timeline li:last-child { padding-bottom: 0; }
+.timeline li:last-child::before { display: none; }
+.timeline .face { --w: 32px; position: relative; }
 .timeline .when { color: var(--ink-soft); font-size: .85rem; margin-top: 2px; }
 
 details summary { cursor: pointer; font-weight: 700; color: var(--indigo); list-style-position: inside; }
@@ -355,7 +356,7 @@ details[open] summary { margin-bottom: 12px; }
   .auth-side h2 { color: #fff; font-size: clamp(1.8rem, 1rem + 2vw, 2.6rem); line-height: 1.08; letter-spacing: -.025em; max-width: 13ch; margin: 0 0 14px; }
   .auth-side p { color: #c3cde6; max-width: 36ch; margin: 0; }
   .auth-side .hero-faces { --w: 128px; margin: 32px 0; }
-  .auth-form > .brand { display: none; }
+  .auth-form > .brand, .auth-faces { display: none; }
   .auth-form { padding: 48px; }
 }
 .tabs { display: flex; gap: 4px; margin-bottom: 28px; padding: 4px; background: var(--paper); border-radius: var(--r-md); }
@@ -382,8 +383,6 @@ details[open] summary { margin-bottom: 12px; }
 }
 
 /* --- Abonnements ---------------------------------------------------------- */
-a.avatar { text-decoration: none; }
-a.avatar:hover { background: var(--indigo); color: #fff; }
 .notice-success { background: var(--green-wash); color: var(--green); }
 .notice-danger { background: var(--red-wash); color: var(--red); }
 
@@ -593,3 +592,87 @@ a.avatar:hover { background: var(--indigo); color: #fff; }
 .biz-head .progress { background: rgb(255 255 255 / .28); border: 0; margin: 12px 0; }
 .biz-head .progress span { background: #f5b82e; }
 .biz-head .biz-currency + .biz-currency { margin-top: 22px; }
+
+/* --- Liste des tontines -------------------------------------------------------- */
+.group-title { font-size: 1.15rem; margin: 28px 0 12px; }
+.page-head + .group-title { margin-top: 0; }
+.tontine-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+@media (min-width: 760px) { .tontine-cards { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; } }
+.tontine-card { position: relative; background: var(--surface); border-radius: 28px; padding: 18px 20px; box-shadow: inset 0 0 0 1px var(--line); }
+.tontine-card:hover { box-shadow: inset 0 0 0 2px var(--indigo); }
+.tontine-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.tontine-card .faces-stack .face { --w: 44px; }
+.tontine-card h3 { font-size: 1.3rem; margin: 0 0 2px; overflow-wrap: anywhere; }
+.tontine-card h3 a { color: var(--ink); }
+.tontine-card h3 a:hover { text-decoration: none; }
+.tontine-card h3 a::after { content: ""; position: absolute; inset: 0; border-radius: 28px; }
+.tontine-card h3 a:focus-visible { outline: 0; }
+.tontine-card h3 a:focus-visible::after { outline: 3px solid var(--indigo); outline-offset: 2px; }
+.tontine-card .meta { margin: 0; color: var(--ink-soft); font-size: .92rem; }
+.tontine-card .progress { margin: 14px 0 8px; }
+.tontine-card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin: 0; font-size: .9rem; color: var(--ink-soft); }
+.tontine-card-foot strong { color: var(--ink); }
+.first-tontine { padding: 28px 24px; max-width: 620px; }
+.first-tontine h2 { font: 800 1.7rem/1.1 var(--font-display); letter-spacing: -.03em; margin-bottom: 8px; }
+.first-tontine .actions { margin-top: 20px; }
+
+/* --- Page d'un tour ------------------------------------------------------------- */
+.lead-round { background: var(--ink); color: #d3dcf5; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px 18px; margin-bottom: 20px; }
+.lead-round .face { --w: 84px; }
+.lead-round h2 { color: #fff; font-weight: 700; }
+.lead-round p.pay-amount { color: #fff; font: 800 2.1rem/1.2 var(--font-display); letter-spacing: -.035em; }
+.lead-round .progress, .round-left { grid-column: 1 / -1; }
+.lead-round .progress { background: rgb(255 255 255 / .2); border: 0; }
+.lead-round .progress > span { background: #8db8ff; }
+.round-left strong { color: #fff; }
+.payers li { gap: 6px 12px; }
+.payers .badge-paid { background: var(--indigo-wash); color: var(--indigo); }
+.payers .badge-partial { flex: none; margin: 0 auto 0 52px; }
+.payer-payments { flex: 1 0 100%; padding-left: 52px; min-width: 0; }
+.payer-payments summary { min-height: 32px; display: list-item; align-content: center; }
+.payer-payments[open] summary { margin-bottom: 8px; }
+
+/* --- Invitation et code --------------------------------------------------------- */
+.invite { max-width: 520px; margin: 0 auto; display: grid; gap: 20px; }
+.invite-top { background: var(--indigo) url("../img/pagne.svg"); color: #fff; border-radius: 32px; padding: 32px 22px 30px; display: grid; justify-items: center; text-align: center; }
+.invite-top .face { --w: 116px; }
+.invite-top p { margin: 18px 0 4px; }
+.invite-top h1 { color: #fff; margin: 0; font-size: clamp(2rem, 1.4rem + 2.6vw, 2.8rem); line-height: 1.05; overflow-wrap: anywhere; }
+.invite-facts { margin: 0; }
+.invite-facts div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+.invite-facts dt { color: var(--ink-soft); }
+.invite-facts dd { margin: 0; font-weight: 700; text-align: right; }
+.invite > p { margin: 0; text-align: center; }
+.actions-block { display: grid; }
+.actions-block .btn { min-height: 52px; }
+.auth-faces { margin-bottom: 18px; }
+.auth-faces .face { --w: 54px; }
+.join-card .faces-stack { margin-bottom: 18px; }
+.join-card .faces-stack .face { --w: 54px; }
+.join-card input[name="code"] { min-height: 64px; text-align: center; text-transform: uppercase; letter-spacing: .14em; font: 750 1.5rem/1 var(--font-display); }
+.join-card input[name="code"]::placeholder { text-transform: none; letter-spacing: 0; font: 500 1.1rem/1 var(--font-body); }
+.join-card .btn { width: 100%; min-height: 52px; }
+
+/* --- Accueil public -------------------------------------------------------------- */
+.show { display: grid; gap: 24px; margin: 0 0 44px; }
+.show h2 { font-size: clamp(1.7rem, 1.2rem + 2vw, 2.5rem); line-height: 1.08; letter-spacing: -.03em; margin: 0 0 10px; }
+.show p { margin: 0; }
+.show > div > p { color: var(--ink-soft); max-width: 44ch; }
+.show figure { margin: 0; min-width: 0; }
+.show figcaption { text-align: center; margin-top: 10px; }
+@media (min-width: 860px) { .show { grid-template-columns: 1fr 1fr; align-items: center; gap: 48px; margin-bottom: 64px; } }
+.for-who { list-style: none; margin: 0 0 44px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.for-who li { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); border-radius: 24px; padding: 20px 12px 16px; display: grid; justify-items: center; gap: 12px; text-align: center; font-weight: 700; }
+.for-who .face { --w: 62px; }
+.for-who .face + .face { margin-left: -12px; }
+@media (min-width: 860px) { .for-who { grid-template-columns: repeat(4, 1fr); } }
+
+/* La ruche s'assemble une seule fois, case après case. */
+@media (prefers-reduced-motion: no-preference) {
+  .cell { animation: cell-in .42s cubic-bezier(.2, .9, .3, 1.2) calc(var(--i, 15) * 45ms) backwards; }
+  @keyframes cell-in { from { opacity: 0; transform: scale(.5); } }
+}
+
+/* Petits écrans : une grille ne doit jamais dépasser la largeur du téléphone. */
+.hero > *, .grid > * { min-width: 0; }
+@media (max-width: 859px) { .hero { grid-template-columns: minmax(0, 1fr); } }

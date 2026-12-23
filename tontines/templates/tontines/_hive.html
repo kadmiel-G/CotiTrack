@@ -6,7 +6,7 @@
     <div class="hive {% if flower %}hive-flower{% else %}hive-rows{% endif %}" style="--rows: {{ rows }}">
         <ul aria-label="Membres de la tontine">
         {% for cell in cells %}
-            <li class="cell cell-{{ cell.state }}{% if cell.receives %} cell-receives{% endif %}" style="--x: {{ cell.x }}; --y: {{ cell.y }}">
+            <li class="cell cell-{{ cell.state }}{% if cell.receives %} cell-receives{% endif %}" style="--x: {{ cell.x }}; --y: {{ cell.y }}; --i: {{ forloop.counter0 }}">
                 <span class="hex cell-edge">{% user_face cell.user %}</span>
                 <span class="cell-name"><b>{{ cell.user.display_name }}</b>{% if cell.label %}<small>{{ cell.label }}</small>{% endif %}{% if cell.receives %}<span class="sr-only">, reçoit la cagnotte</span>{% endif %}</span>
             </li>

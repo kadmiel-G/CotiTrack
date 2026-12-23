@@ -16,7 +16,7 @@ from accounts import recovery
 from . import reminders, services
 from .forms import AddGuestForm, AddMemberForm, ContributionForm, GoalForm, JoinForm, RejectForm, ReplaceMemberForm, TontineForm
 from .business import business_data
-from .home import home_data
+from .home import home_data, tontine_cards
 from .models import Contribution, Participation, Round, Tontine
 
 
@@ -91,8 +91,13 @@ def business(request):
 
 @login_required
 def tontine_list(request):
-    tontines = services.visible_tontines(request.user)
-    return render(request, "tontines/tontine_list.html", {"tontines": tontines})
+    cards = tontine_cards(services.visible_tontines(request.user))
+    preparing = [c for c in cards if c["tontine"].status == Tontine.Status.DRAFT]
+    running = [c for c in cards if c["tontine"].status in (Tontine.Status.ACTIVE, Tontine.Status.SUSPENDED)]
+    over = [c for c in cards if c not in preparing and c not in running]
+    return render(request, "tontines/tontine_list.html", {
+        "groups": [g for g in (("En cours", running), ("En préparation", preparing), ("Terminées", over)) if g[1]],
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -412,10 +417,13 @@ def round_detail(request, pk):
     tontine = round_obj.tontine
     status = services.round_status(round_obj)
     can_record = tontine.status == Tontine.Status.ACTIVE and round_obj.is_open
+    # Ce qui attend une réponse d'abord ; le tri garde l'ordre de passage ensuite.
+    rows = sorted(status["rows"], key=lambda row: row["state"] != "pending")
     context = {
         "round": round_obj,
         "tontine": tontine,
         "status": status,
+        "rows": rows,
         "can_manage": services.can_manage(tontine, request.user),
         "my_row": next(
             (r for r in status["rows"] if r["participation"].user_id == request.user.pk), None
