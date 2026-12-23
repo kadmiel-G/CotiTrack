@@ -617,10 +617,11 @@ details[open] summary { margin-bottom: 12px; }
 .first-tontine .actions { margin-top: 20px; }
 
 /* --- Page d'un tour ------------------------------------------------------------- */
-.lead-round { background: var(--ink); color: #d3dcf5; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px 18px; margin-bottom: 20px; }
+.lead-round { background: var(--ink); color: #d3dcf5; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px 16px; margin-bottom: 20px; }
 .lead-round .face { --w: 84px; }
 .lead-round h2 { color: #fff; font-weight: 700; }
-.lead-round p.pay-amount { color: #fff; font: 800 2.1rem/1.2 var(--font-display); letter-spacing: -.035em; }
+.lead-round p.pay-amount { color: #fff; font: 800 2.1rem/1.2 var(--font-display); letter-spacing: -.035em; white-space: normal; }
+@media (max-width: 420px) { .lead-round .face { --w: 68px; } .lead-round p.pay-amount { font-size: 1.65rem; } }
 .lead-round .progress, .round-left { grid-column: 1 / -1; }
 .lead-round .progress { background: rgb(255 255 255 / .2); border: 0; }
 .lead-round .progress > span { background: #8db8ff; }
