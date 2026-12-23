@@ -16,12 +16,16 @@ from . import recovery, throttle
 from .forms import LoginForm, RecoverForm, ResetPasswordForm, SignUpForm
 
 
+def keep_signed_in(request):
+    """Échéance fixe : 48 h après la connexion, sans prolongation."""
+    request.session.set_expiry(timezone.now() + timedelta(hours=settings.REMEMBER_ME_HOURS))
+
+
 def remember_device(request):
     """« Rester connecté sur cet appareil » : 48 heures au plus si la case est
     cochée, sinon fin de session à la fermeture du navigateur ou de l'app."""
     if request.POST.get("remember"):
-        # Échéance fixe : 48 h après la connexion, sans prolongation.
-        request.session.set_expiry(timezone.now() + timedelta(hours=settings.REMEMBER_ME_HOURS))
+        keep_signed_in(request)
     else:
         request.session.set_expiry(0)
 

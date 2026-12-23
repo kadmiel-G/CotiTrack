@@ -1,0 +1,25 @@
+{% extends "auth_base.html" %}
+{% block title %}Relier ton compte{% endblock %}
+{% block form %}
+<h1>Tu as déjà un compte</h1>
+<p class="subtitle">Un compte CotiTrack utilise déjà {{ email }}. Entre son mot de passe une seule fois pour le relier à {{ provider }}.</p>
+<form method="post">
+    {% csrf_token %}
+    {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+    <div class="field">
+        <label for="id_password">Mot de passe CotiTrack</label>
+        <input type="password" id="id_password" name="password" autocomplete="current-password" required autofocus>
+    </div>
+    <button class="btn btn-block" type="submit">Relier et me connecter</button>
+</form>
+{% if can_reset %}
+<form method="post">
+    {% csrf_token %}
+    <p class="divider">mot de passe oublié ?</p>
+    <button class="btn btn-block btn-secondary" type="submit" name="forgot" value="1">Continuer sans mot de passe</button>
+    <p class="form-note">Ton ancien mot de passe sera supprimé. Tu te connecteras avec {{ provider }}.</p>
+</form>
+{% else %}
+<p class="form-note"><a href="{% url 'password_reset' %}">Mot de passe oublié ?</a></p>
+{% endif %}
+{% endblock %}

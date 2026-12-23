@@ -1,4 +1,5 @@
 {% extends "auth_base.html" %}
+{% load social %}
 {% block title %}Connexion{% endblock %}
 {% block form %}
 <div class="tabs" role="navigation" aria-label="Compte">
@@ -7,6 +8,7 @@
 </div>
 <h1>Bon retour</h1>
 <p class="subtitle">Retrouve tes tontines et le statut de tes cotisations.</p>
+{% social_buttons %}
 <form method="post">
     {% csrf_token %}
     {% if form.errors %}

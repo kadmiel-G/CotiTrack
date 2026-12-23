@@ -86,6 +86,57 @@ payante (dans `render.yaml`, change `plan: free`, ou fais-le dans le tableau de
 bord). Active aussi les **sauvegardes** de la base. Vérifie les prix à jour sur
 https://render.com/pricing.
 
+## Inscription avec Google et Apple
+
+Chaque bouton apparaît tout seul dès que ses clés sont renseignées sur Render
+(service **cotitrack-web** → *Environment*). Sans clés, rien ne change à l'écran.
+Remplace `cotitrack-web.onrender.com` par ton domaine si tu en as un ; en
+changeant de domaine, ajoute aussi la nouvelle adresse chez Google et Apple.
+
+### Google (gratuit)
+
+1. Sur https://console.cloud.google.com, crée un projet « CotiTrack ».
+2. Dans **Google Auth Platform**, renseigne le nom de l'application, ton e-mail,
+   et choisis le public **Externe**.
+3. **Clients → Créer un client → Application Web**. Dans « URI de redirection
+   autorisés », colle exactement :
+   `https://cotitrack-web.onrender.com/connexion/google/retour/`
+4. Copie l'ID client et le secret dans `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`.
+5. Dans **Audience**, clique sur **Publier l'application**.
+
+Pour afficher ton logo sur l'écran de Google, il faut faire valider la marque,
+ce qui demande une page de politique de confidentialité sur ton site.
+
+### Apple (compte Apple Developer payant obligatoire)
+
+1. Sur https://developer.apple.com/account, **Identifiers** : crée un **App ID**
+   avec « Sign in with Apple » coché.
+2. Crée un **Services ID** (ex. `com.cotitrack.web`), coche « Sign in with Apple »,
+   puis **Configure** : choisis l'App ID ci-dessus, et indique
+   - domaine : `cotitrack-web.onrender.com`
+   - Return URL : `https://cotitrack-web.onrender.com/connexion/apple/retour/`
+3. **Keys** : crée une clé avec « Sign in with Apple » et télécharge le fichier
+   `.p8`. Apple ne le donne qu'une fois, garde-le en lieu sûr.
+4. Sur Render :
+
+   | Variable | Quoi mettre |
+   |---|---|
+   | `APPLE_SERVICES_ID` | L'identifiant du Services ID |
+   | `APPLE_TEAM_ID` | Ton Team ID (page *Membership*) |
+   | `APPLE_KEY_ID` | L'identifiant de la clé |
+   | `APPLE_PRIVATE_KEY` | Tout le contenu du fichier `.p8` |
+
+### Ce qui se passe pour les membres
+
+- Nouvelle personne : le compte est créé avec son nom Google ou Apple. Si Apple
+  ne transmet pas de nom, CotiTrack le demande.
+- Adresse déjà utilisée par un compte CotiTrack : on demande le mot de passe de ce
+  compte une seule fois, pour les relier. Sans cela, quelqu'un pourrait s'inscrire
+  d'avance avec l'adresse d'une autre personne et garder un accès à son compte.
+- La session dure 48 heures, comme avec « Rester connecté ».
+- Dans le navigateur intégré de Facebook ou d'Instagram, le bouton Google est
+  masqué, car Google y refuse la connexion.
+
 ## E-mails : « Mot de passe oublié »
 
 Le lien « Mot de passe oublié ? » envoie un e-mail avec le nom d'utilisateur et

@@ -1,0 +1,11 @@
+{% extends "auth_base.html" %}
+{% block title %}Ton nom{% endblock %}
+{% block form %}
+<h1>Comment ton groupe t'appelle ?</h1>
+<p class="subtitle">{{ provider }} ne nous a pas donné ton nom. Les membres de tes tontines verront celui-ci.</p>
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% include "tontines/_field.html" with field=form.name %}
+    <button class="btn btn-block" type="submit">Créer mon compte</button>
+</form>
+{% endblock %}

@@ -60,6 +60,12 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
+    # Connexion avec Google et Apple (voir accounts/social.py).
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
+    "allauth.socialaccount.providers.apple",
     "accounts",
     "tontines",
     "billing",
@@ -74,6 +80,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -167,6 +174,45 @@ else:
 # Numéro WhatsApp d'aide (format international, ex. 2290197000000), affiché sur
 # « Mot de passe oublié ». Vide : aucun lien.
 SUPPORT_WHATSAPP = "".join(c for c in os.getenv("SUPPORT_WHATSAPP", "") if c.isdigit())
+
+# Inscription et connexion avec Google ou Apple. Un bouton n'apparaît que si
+# toutes ses clés sont renseignées (voir DEPLOIEMENT.md).
+def social_providers_from_env():
+    providers = {}
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    secret = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+    if client_id and secret:
+        providers["google"] = {
+            "APPS": [{"client_id": client_id, "secret": secret, "key": ""}],
+            "SCOPE": ["profile", "email"],
+            # Laisse choisir le compte : un téléphone est souvent partagé.
+            "AUTH_PARAMS": {"prompt": "select_account"},
+            "OAUTH_PKCE_ENABLED": True,
+        }
+    services_id = os.getenv("APPLE_SERVICES_ID", "").strip()
+    team_id = os.getenv("APPLE_TEAM_ID", "").strip()
+    key_id = os.getenv("APPLE_KEY_ID", "").strip()
+    # Contenu du fichier .p8 ; les retours à la ligne peuvent être écrits « \n ».
+    private_key = os.getenv("APPLE_PRIVATE_KEY", "").replace("\\n", "\n").strip()
+    if services_id and team_id and key_id and private_key:
+        providers["apple"] = {
+            "APPS": [{
+                "client_id": services_id,
+                "secret": key_id,
+                "key": team_id,
+                "settings": {"certificate_key": private_key},
+            }],
+        }
+    return providers
+
+
+SOCIALACCOUNT_PROVIDERS = social_providers_from_env()
+SOCIALACCOUNT_ADAPTER = "accounts.social.SocialAdapter"
+ACCOUNT_ADAPTER = "accounts.social.AccountAdapter"
+SOCIALACCOUNT_QUERY_EMAIL = True
+# Google et Apple ont déjà vérifié l'adresse : aucun e-mail à envoyer.
+ACCOUNT_EMAIL_VERIFICATION = "none"
+SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
