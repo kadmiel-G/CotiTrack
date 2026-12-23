@@ -458,7 +458,7 @@ class GroupTests(Fixture):
         self.assertFalse(User.objects.filter(first_name="Léontine").exists())
 
     def test_guest_counts_in_plan_limit_and_leaves_no_orphan(self):
-        for i in range(9):
+        for i in range(14):
             services.add_guest(self.tontine, self.org, f"Membre {i}")
         with self.assertRaises(ValidationError):
             services.add_guest(self.tontine, self.org, "De trop")
