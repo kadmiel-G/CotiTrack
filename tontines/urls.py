@@ -16,6 +16,7 @@ urlpatterns = [
     path("tontines/<int:pk>/membres/ajouter/", views.member_add, name="member_add"),
     path("tontines/<int:pk>/membres/sans-compte/", views.guest_add, name="guest_add"),
     path("tontines/<int:pk>/membres/<int:participation_pk>/retirer/", views.member_remove, name="member_remove"),
+    path("tontines/<int:pk>/membres/<int:participation_pk>/remplacer/", views.member_replace, name="member_replace"),
     path("tontines/<int:pk>/membres/<int:participation_pk>/role/", views.member_role, name="member_role"),
     path("tontines/<int:pk>/membres/<int:participation_pk>/deplacer/", views.member_move, name="member_move"),
     path("tontines/<int:pk>/ordre/tirage/", views.order_shuffle, name="order_shuffle"),

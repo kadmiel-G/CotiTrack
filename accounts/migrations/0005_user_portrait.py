@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounts", "0003_alter_user_role"),
+        ("accounts", "0004_code_de_secours_et_limite_essais"),
     ]
 
     operations = [

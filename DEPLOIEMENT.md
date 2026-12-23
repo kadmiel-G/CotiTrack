@@ -91,7 +91,13 @@ https://render.com/pricing.
 Le lien « Mot de passe oublié ? » envoie un e-mail avec le nom d'utilisateur et
 un lien pour choisir un nouveau mot de passe. Tant que les variables ci-dessous
 ne sont pas renseignées sur Render (service **cotitrack-web** → *Environment*),
-la page explique simplement de contacter l'administrateur.
+la page propose le code de secours, remis à l'inscription, ou de contacter
+l'administrateur.
+
+Pour quelqu'un qui n'a ni e-mail ni code : vérifie son identité (par exemple en
+l'appelant), puis dans l'administration → *Utilisateurs*, coche la personne et
+choisis l'action **Créer un lien « nouveau mot de passe »**. Envoie-lui ce lien :
+il est valable 3 jours et une seule fois.
 
 | Variable | Exemple | Rôle |
 |---|---|---|

@@ -1,0 +1,14 @@
+{% extends "auth_base.html" %}
+{% block title %}Retrouver mon compte{% endblock %}
+{% block form %}
+<h1>Retrouver mon compte</h1>
+<p class="subtitle">Entre ton code de secours et choisis un nouveau mot de passe.</p>
+<form method="post" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<p class="error-box" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+    {% for field in form %}{% include "tontines/_field.html" %}{% endfor %}
+    <label class="check"><input type="checkbox" data-show-passwords> Afficher le mot de passe</label>
+    <button class="btn btn-block" type="submit">Changer mon mot de passe</button>
+</form>
+<p class="form-note"><a href="{% url 'password_reset' %}">Je n'ai pas mon code</a></p>
+{% endblock %}

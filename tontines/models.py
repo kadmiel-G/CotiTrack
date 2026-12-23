@@ -146,6 +146,10 @@ class Participation(models.Model):
         blank=True,
     )
     joined_at = models.DateTimeField(auto_now_add=True)
+    # Après un remplacement en cours de route, chacun garde les tours dont il
+    # répond : l'ancien membre jusqu'à last_round, le nouveau dès first_round.
+    first_round = models.PositiveIntegerField("premier tour", null=True, blank=True)
+    last_round = models.PositiveIntegerField("dernier tour", null=True, blank=True)
 
     class Meta:
         ordering = ["position", "joined_at"]
@@ -163,6 +167,10 @@ class Participation(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.tontine} ({self.role})"
+
+    @property
+    def has_left(self):
+        return self.status == self.Status.LEFT
 
 
 class Round(models.Model):
@@ -219,6 +227,14 @@ class Round(models.Model):
     @property
     def is_open(self):
         return self.status == self.Status.OPEN
+
+    def members(self):
+        """Ceux qui doivent cotiser à ce tour, y compris un membre remplacé depuis."""
+        return self.tontine.participations.filter(
+            Q(status=Participation.Status.ACTIVE) | Q(last_round__isnull=False),
+            Q(first_round__isnull=True) | Q(first_round__lte=self.number),
+            Q(last_round__isnull=True) | Q(last_round__gte=self.number),
+        )
 
 
 class Contribution(models.Model):
@@ -322,6 +338,7 @@ class AuditLog(models.Model):
         TONTINE_ARCHIVED = "TONTINE_ARCHIVEE", "Tontine archivée"
         MEMBER_JOINED = "MEMBRE_AJOUTE", "Membre ajouté"
         MEMBER_REMOVED = "MEMBRE_RETIRE", "Membre retiré"
+        MEMBER_REPLACED = "MEMBRE_REMPLACE", "Membre remplacé"
         MEMBER_ROLE_CHANGED = "ROLE_MODIFIE", "Rôle modifié"
         ORDER_CHANGED = "ORDRE_MODIFIE", "Ordre de passage modifié"
         CONTRIBUTION_RECORDED = "COTISATION_SAISIE", "Cotisation saisie"

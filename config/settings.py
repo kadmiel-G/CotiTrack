@@ -177,6 +177,8 @@ LANGUAGE_CODE = "fr-fr"
 # Heure du Bénin (UTC+1), la même que Lagos.
 TIME_ZONE = os.getenv("DJANGO_TIME_ZONE", "Africa/Lagos")
 USE_I18N = True
+# Quelques messages de Django réécrits pour tutoyer.
+LOCALE_PATHS = [BASE_DIR / "locale"]
 USE_TZ = True
 
 

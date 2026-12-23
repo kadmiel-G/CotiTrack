@@ -30,7 +30,7 @@ def _next_payout(user, today):
         .first()
     )
     if round_obj:
-        members = round_obj.tontine.active_participations().count()
+        members = round_obj.members().count()
         round_obj.pot = (round_obj.tontine.contribution_amount or Decimal("0")) * members
         round_obj.days_left = (round_obj.due_date - today).days
     return round_obj
@@ -45,7 +45,7 @@ def _next_payment(user, today):
     for participation in participations:
         due = participation.tontine.contribution_amount or Decimal("0")
         rounds = participation.tontine.rounds.filter(
-            status=Round.Status.OPEN, due_date__gt=today
+            status=Round.Status.OPEN, due_date__gt=today, number__gte=participation.first_round or 1
         ).select_related("tontine", "beneficiary__user").order_by("due_date", "number")
         for round_obj in rounds:
             if best and round_obj.due_date >= best.due_date:

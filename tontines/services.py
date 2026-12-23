@@ -263,9 +263,13 @@ def add_member(tontine, actor, new_user):
 def add_guest(tontine, actor, name):
     """Ajoute une personne sans smartphone ni compte. Son compte n'a pas de mot
     de passe : personne ne peut s'y connecter, un collecteur saisit ses paiements."""
+    _require(can_manage(tontine, actor))
+    return add_member(tontine, actor, _create_guest(name))
+
+
+def _create_guest(name):
     from accounts.names import available_username
 
-    _require(can_manage(tontine, actor))
     name = " ".join(name.split())[:150]
     username = available_username(name)
     if not username:
@@ -273,7 +277,7 @@ def add_guest(tontine, actor, name):
     guest = User(username=username, first_name=name, role=User.Role.MEMBER)
     guest.set_unusable_password()
     guest.save()
-    return add_member(tontine, actor, guest)
+    return guest
 
 
 def find_by_code(code):
@@ -292,9 +296,13 @@ def join_by_code(user, code):
 
 @transaction.atomic
 def remove_member(tontine, actor, participation):
-    _require(can_manage(tontine, actor))
+    """Retrait par l'organisateur, ou départ du membre lui-même, avant le lancement."""
+    leaving = participation.user_id == actor.id
+    _require(leaving or can_manage(tontine, actor))
+    if participation.status != Participation.Status.ACTIVE:
+        raise ValidationError("Cette personne ne fait plus partie de la tontine.")
     if not tontine.is_draft:
-        raise ValidationError("On ne retire plus de membre après le lancement.")
+        raise ValidationError("La tontine est lancée : l'organisateur peut seulement remplacer un membre.")
     if participation.user_id == tontine.created_by_id:
         raise ValidationError("L'organisateur ne peut pas être retiré.")
     participation.status = Participation.Status.LEFT
@@ -304,8 +312,81 @@ def remove_member(tontine, actor, participation):
         tontine,
         actor,
         AuditLog.Action.MEMBER_REMOVED,
-        f"{participation.user.username} a été retiré de la tontine.",
+        f"{participation.user.username} a quitté la tontine."
+        if leaving else f"{participation.user.username} a été retiré de la tontine.",
     )
+
+
+def takeover_round(participation):
+    """Premier tour que reprendrait un remplaçant, ou ValidationError si ce membre
+    ne peut pas être remplacé."""
+    tontine = participation.tontine
+    who = participation.user.display_name
+    if tontine.status not in (Tontine.Status.ACTIVE, Tontine.Status.SUSPENDED):
+        raise ValidationError("On remplace un membre seulement quand la tontine est lancée.")
+    if participation.status != Participation.Status.ACTIVE:
+        raise ValidationError("Cette personne ne fait plus partie de la tontine.")
+    if participation.user_id == tontine.created_by_id:
+        raise ValidationError("L'organisateur ne peut pas être remplacé.")
+
+    start = None
+    for round_obj in tontine.rounds.filter(status=Round.Status.OPEN).order_by("number"):
+        live = [c for c in round_obj.contributions.all()
+                if c.participation_id == participation.pk and c.status in LIVE_STATUSES]
+        paid = sum((c.amount for c in live if c.status == Contribution.Status.CONFIRMED), Decimal("0"))
+        if start is None and paid < tontine.contribution_amount:
+            start = round_obj.number
+        if start is not None and live:
+            raise ValidationError(
+                f"{who} a déjà versé une partie du tour {round_obj.number}, ou payé ce tour d'avance. "
+                "Complète les tours précédents ou annule ce versement, puis recommence."
+            )
+    if start is None:
+        raise ValidationError(f"{who} a déjà payé tous les tours restants.")
+    if not participation.rounds_won.filter(status=Round.Status.OPEN, number__gte=start).exists():
+        raise ValidationError(
+            f"{who} a déjà eu son tour de cagnotte et doit cotiser jusqu'au bout. "
+            "Un collecteur peut toujours saisir ses paiements."
+        )
+    return start
+
+
+@transaction.atomic
+def replace_member(tontine, actor, participation, *, new_user=None, guest_name=""):
+    """
+    Remplace un membre après le lancement. Le remplaçant prend sa place dans
+    l'ordre, donc sa cagnotte, et cotise à partir du premier tour non payé.
+    Les versements passés restent au nom de l'ancien membre.
+    """
+    _require(can_manage(tontine, actor))
+    # Verrou sur les tours : aucune cotisation ni clôture pendant l'échange.
+    list(tontine.rounds.select_for_update(of=("self",)).order_by("number"))
+    participation = Participation.objects.select_related("tontine", "user").get(
+        pk=participation.pk, tontine=tontine
+    )
+    start = takeover_round(participation)
+    if new_user is None:
+        new_user = _create_guest(guest_name)
+    existing = tontine.participations.filter(user=new_user).first()
+    if existing and (existing.status == Participation.Status.ACTIVE or existing.last_round is not None):
+        raise ValidationError(f"{new_user.display_name} fait ou a déjà fait partie de cette tontine.")
+
+    position = participation.position
+    participation.status = Participation.Status.LEFT
+    participation.last_round = start - 1
+    participation.position = None
+    participation.save(update_fields=["status", "last_round", "position"])
+    newcomer = existing or Participation(tontine=tontine, user=new_user)
+    newcomer.status = Participation.Status.ACTIVE
+    newcomer.role = Participation.Role.MEMBER
+    newcomer.first_round = start
+    newcomer.position = position
+    newcomer.save()
+    participation.rounds_won.filter(status=Round.Status.OPEN).update(beneficiary=newcomer)
+
+    log(tontine, actor, AuditLog.Action.MEMBER_REPLACED,
+        f"{new_user.username} remplace {participation.user.username} à partir du tour {start}.")
+    return newcomer
 
 
 @transaction.atomic
@@ -369,8 +450,10 @@ def record_contribution(round_obj, actor, participation, *, amount=None, method,
         raise ValidationError("La tontine n'est pas active.")
     if not round_obj.is_open:
         raise ValidationError("Ce tour est clôturé.")
-    if participation.tontine_id != tontine.id or participation.status != Participation.Status.ACTIVE:
-        raise ValidationError("Ce membre ne fait pas partie de la tontine.")
+    # Relu sous le verrou : le membre a pu être remplacé entre-temps.
+    participation = round_obj.members().select_related("user").filter(pk=participation.pk).first()
+    if participation is None:
+        raise ValidationError("Ce membre ne participe pas à ce tour.")
 
     collector = can_collect(tontine, actor)
     _require(collector or participation.user_id == actor.id)
@@ -580,9 +663,7 @@ def confirm_receipt(round_obj, actor):
 def round_status(round_obj):
     """Situation d'un tour : qui a tout payé, une partie, qui attend, qui manque."""
     due = round_obj.tontine.contribution_amount or Decimal("0")
-    members = list(
-        round_obj.tontine.active_participations().select_related("user")
-    )
+    members = list(round_obj.members().select_related("user"))
     live = {}
     for c in round_obj.contributions.filter(status__in=LIVE_STATUSES).select_related(
         "recorded_by", "reviewed_by"
@@ -660,7 +741,7 @@ def dashboard_data(user):
         if participation.tontine.status != Tontine.Status.ACTIVE:
             continue
         rounds = participation.tontine.rounds.filter(
-            status=Round.Status.OPEN, due_date__lte=today
+            status=Round.Status.OPEN, due_date__lte=today, number__gte=participation.first_round or 1
         ).exclude(
             contributions__in=Contribution.objects.filter(
                 participation=participation, status=Contribution.Status.PENDING

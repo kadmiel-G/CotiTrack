@@ -4,6 +4,7 @@ from django import forms
 from django.utils import timezone
 
 from accounts.models import User
+from accounts.names import to_username
 
 from .models import Contribution, Tontine
 from .money import parse_thousands
@@ -99,12 +100,17 @@ class JoinForm(forms.Form):
     )
 
 
+def find_member(name):
+    """Compte actif, même si le nom est tapé avec des espaces (« Maman Rachidath »)."""
+    return User.objects.filter(username__iexact=to_username(name), is_active=True).first()
+
+
 class AddMemberForm(forms.Form):
     username = forms.CharField(label="Nom d'utilisateur du membre", max_length=150)
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip()
-        user = User.objects.filter(username__iexact=username, is_active=True).first()
+        user = find_member(username)
         if user is None:
             raise forms.ValidationError(
                 "Aucun compte actif avec ce nom. Le membre doit d'abord s'inscrire, "
@@ -119,6 +125,34 @@ class AddGuestForm(forms.Form):
         label="Nom de la personne", max_length=150,
         widget=forms.TextInput(attrs={"placeholder": "Ex. : Maman Léontine", "autocomplete": "off"}),
     )
+
+
+class ReplaceMemberForm(forms.Form):
+    """Le remplaçant a un compte (username), ou seulement un nom (name)."""
+
+    username = forms.CharField(
+        label="Son nom d'utilisateur, si la personne a un compte", max_length=150, required=False,
+        widget=forms.TextInput(attrs={"autocomplete": "off"}),
+    )
+    name = forms.CharField(
+        label="Ou son nom, si elle n'a pas de compte", max_length=150, required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Ex. : Maman Léontine", "autocomplete": "off"}),
+    )
+    user = None
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        if username:
+            self.user = find_member(username)
+            if self.user is None:
+                raise forms.ValidationError("Aucun compte actif avec ce nom.")
+        return username
+
+    def clean(self):
+        data = super().clean()
+        if not self.errors and bool(data.get("username")) == bool(data.get("name")):
+            raise forms.ValidationError("Remplis un seul des deux champs.")
+        return data
 
 
 class ContributionForm(forms.Form):

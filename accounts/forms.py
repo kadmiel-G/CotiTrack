@@ -1,6 +1,9 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, UserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm, PasswordResetForm, SetPasswordMixin, UserCreationForm,
+)
 
+from . import recovery, throttle
 from .models import User
 from .names import available_username, to_username
 
@@ -69,6 +72,51 @@ class LoginForm(AuthenticationForm):
         **AuthenticationForm.error_messages,
         "invalid_login": "Identifiant ou mot de passe incorrect. Vérifie les deux, puis réessaie.",
     }
+
+    def get_invalid_login_error(self):
+        username = self.cleaned_data.get("username", "")
+        if throttle.is_blocked("login", username, throttle.client_ip(self.request)):
+            return forms.ValidationError(throttle.TOO_MANY, code="throttled")
+        return super().get_invalid_login_error()
+
+
+class RecoverForm(SetPasswordMixin, forms.Form):
+    """Nouveau mot de passe grâce au code de secours."""
+
+    identifier = forms.CharField(
+        label="Ton nom d'utilisateur ou ton e-mail", max_length=254,
+        widget=forms.TextInput(attrs={"autocomplete": "username", "autocapitalize": "none", "autofocus": True}),
+    )
+    code = forms.CharField(
+        label="Code de secours", max_length=30,
+        help_text="Les 12 caractères notés à l'inscription. Les tirets et les majuscules ne comptent pas.",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "Ex. : K7M2-QX9P-4HTB"}),
+    )
+    password1, password2 = SetPasswordMixin.create_password_fields(
+        label1="Nouveau mot de passe", label2="Confirmer le nouveau mot de passe"
+    )
+
+    def __init__(self, request, *args, **kwargs):
+        self.request = request
+        self.user = None
+        super().__init__(*args, **kwargs)
+        self.fields["password1"].help_text = "Au moins 8 caractères, avec des lettres. N'y mets pas ton nom."
+        self.fields["password2"].help_text = ""
+
+    def clean(self):
+        self.validate_passwords()
+        data = super().clean()
+        if self.errors:
+            return data
+        ip = throttle.client_ip(self.request)
+        if not throttle.allow("recovery", data["identifier"], ip):
+            raise forms.ValidationError(throttle.TOO_MANY)
+        self.user = recovery.find_user(data["identifier"], data["code"])
+        if self.user is None:
+            raise forms.ValidationError("Nom ou code de secours incorrect. Vérifie les deux, puis réessaie.")
+        throttle.succeeded("recovery", data["identifier"], ip)
+        self.validate_password_for_user(self.user, "password1")
+        return data
 
 
 class ResetPasswordForm(PasswordResetForm):

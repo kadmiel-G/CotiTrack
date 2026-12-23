@@ -8,6 +8,8 @@ urlpatterns = [
     path("inscription/", views.signup, name="signup"),
     path("connexion/", views.LoginView.as_view(), name="login"),
     path("mot-de-passe-oublie/", views.PasswordResetView.as_view(), name="password_reset"),
+    path("mot-de-passe-oublie/code/", views.recover, name="recover"),
+    path("compte/code-de-secours/", views.recovery_code, name="recovery_code"),
     path("mot-de-passe-oublie/envoye/", views.PasswordResetDoneView.as_view(), name="password_reset_done"),
     path(
         "reinitialiser/<uidb64>/<token>/",
