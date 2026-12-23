@@ -1,7 +1,12 @@
+import re
+from datetime import timedelta
 
 from django.test import TestCase
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
+from . import recovery, throttle
+from .models import LoginAttempt
 from .permissions import is_member, is_collector, is_admin, is_auditor
 
 
@@ -161,7 +166,7 @@ class LoginAndRecoveryTests(TestCase):
     @override_settings(EMAIL_ENABLED=False)
     def test_password_reset_without_email_explains_what_to_do(self):
         response = self.client.post("/mot-de-passe-oublie/", {"email": "kadi@exemple.test"})
-        self.assertContains(response, "contacte l'administrateur")
+        self.assertContains(response, "Contacte l'administrateur")
         self.assertEqual(len(mail.outbox), 0)
 
 
@@ -213,3 +218,133 @@ class SignUpNameTests(TestCase):
     @override_settings(EMAIL_ENABLED=False, SUPPORT_WHATSAPP="2290197000000")
     def test_support_link(self):
         self.assertContains(self.client.get("/mot-de-passe-oublie/"), "https://wa.me/2290197000000")
+
+
+class RecoveryCodeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="Maman_Rachidath", password="Soleil-2026!")
+        self.code = recovery.create_code(self.user)
+
+    def recover(self, **changes):
+        return self.client.post("/mot-de-passe-oublie/code/", {
+            "identifier": "maman rachidath", "code": self.code.lower().replace("-", " "),
+            "password1": "Marche-Dantokpa-9", "password2": "Marche-Dantokpa-9", **changes,
+        })
+
+    def test_signup_without_email_shows_the_code_then_continues(self):
+        response = self.client.post("/inscription/?next=/tontines/nouvelle/", {
+            "username": "Reine", "password1": "Soleil-2026!", "password2": "Soleil-2026!",
+        })
+        self.assertContains(response, 'href="/tontines/nouvelle/"')
+        code = response.context["code"]
+        self.assertContains(response, code)
+        self.assertEqual(recovery.find_user("Reine", code).username, "Reine")
+
+    @override_settings(EMAIL_ENABLED=True)
+    def test_signup_with_email_is_not_interrupted(self):
+        response = self.client.post("/inscription/", {
+            "username": "Reine", "email": "reine@exemple.test",
+            "password1": "Soleil-2026!", "password2": "Soleil-2026!",
+        })
+        self.assertRedirects(response, "/tableau-de-bord/", fetch_redirect_response=False)
+
+    def test_recover_changes_password_and_code(self):
+        response = self.recover()
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Marche-Dantokpa-9"))
+        self.assertIn("_auth_user_id", self.client.session)
+        self.assertNotEqual(response.context["code"], self.code)
+        # L'ancien code ne sert plus.
+        self.client.logout()
+        self.assertContains(self.recover(), "code de secours incorrect")
+
+    def test_wrong_code_and_unknown_name_get_the_same_answer(self):
+        for changes in ({"code": "AAAA-BBBB-CCCC"}, {"identifier": "personne"}):
+            self.assertContains(self.recover(**changes), "Nom ou code de secours incorrect")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Soleil-2026!"))
+
+    def test_weak_password_keeps_the_code(self):
+        self.recover(password1="12345678", password2="12345678")
+        self.assertIsNotNone(recovery.find_user("Maman_Rachidath", self.code))
+
+    def test_never_for_an_administrator(self):
+        User.objects.filter(pk=self.user.pk).update(is_staff=True)
+        self.assertContains(self.recover(), "code de secours incorrect")
+
+    def test_code_attempts_are_limited(self):
+        for _ in range(throttle.LIMIT_PAIR):
+            self.recover(code="AAAA-BBBB-CCCC")
+        self.assertContains(self.recover(), "Trop d&#x27;essais")
+
+    def test_new_code_needs_the_password(self):
+        self.client.force_login(self.user)
+        page = self.client.post("/compte/code-de-secours/", {"password": "faux"})
+        self.assertContains(page, "Mot de passe incorrect")
+        page = self.client.post("/compte/code-de-secours/", {"password": "Soleil-2026!"})
+        self.assertIsNone(recovery.find_user("Maman_Rachidath", self.code))
+        self.assertIsNotNone(recovery.find_user("Maman_Rachidath", page.context["code"]))
+
+    def test_dashboard_reminder_only_without_code(self):
+        self.client.force_login(self.user)
+        self.assertNotContains(self.client.get("/tableau-de-bord/"), "Protège ton compte")
+        self.user.recovery_code.delete()
+        self.assertContains(self.client.get("/tableau-de-bord/"), "Protège ton compte")
+
+
+class ThrottleTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="awa", password="Soleil-2026!")
+
+    def login(self, password="faux", ip="1.1.1.1", name="awa", url="/connexion/"):
+        return self.client.post(url, {"username": name, "password": password}, HTTP_CF_CONNECTING_IP=ip)
+
+    def test_blocked_after_too_many_attempts_even_with_the_right_password(self):
+        for _ in range(throttle.LIMIT_PAIR):
+            self.assertContains(self.login(), "incorrect")
+        self.assertContains(self.login("Soleil-2026!"), "Trop d&#x27;essais")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        # Une autre personne, sur un autre réseau, n'est pas gênée.
+        self.login("Soleil-2026!", ip="2.2.2.2")
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_admin_login_is_limited_too(self):
+        User.objects.create_superuser(username="chef", password="Soleil-2026!")
+        for _ in range(throttle.LIMIT_PAIR):
+            self.login(name="chef", url="/admin/login/")
+        self.login("Soleil-2026!", name="chef", url="/admin/login/")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_success_resets_and_window_expires(self):
+        for _ in range(throttle.LIMIT_PAIR - 1):
+            self.login()
+        self.login("Soleil-2026!")
+        self.assertFalse(LoginAttempt.objects.filter(count__gte=throttle.LIMIT_PAIR).exists())
+        self.client.logout()
+        for _ in range(throttle.LIMIT_PAIR + 1):
+            self.login()
+        LoginAttempt.objects.update(started_at=timezone.now() - timedelta(minutes=16))
+        self.login("Soleil-2026!")
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_same_keys_as_the_api(self):
+        # Valeur vérifiée aussi dans backend/src/auth/auth.controller.spec.ts.
+        self.login()
+        self.assertTrue(LoginAttempt.objects.filter(key="0f79d64c1f6c38b7d28cf53e1d9ff8a2d852b1dbf57e0033ae9d3ba294d1c056").exists())
+
+
+class AdminPasswordLinkTests(TestCase):
+    def test_superuser_link_works_once(self):
+        member = User.objects.create_user(username="reine", password="Soleil-2026!")
+        boss = User.objects.create_superuser(username="chef", password="x")
+        self.client.force_login(boss)
+        page = self.client.post("/admin/accounts/user/", {
+            "action": "password_link", "_selected_action": [member.pk],
+        }, follow=True)
+        link = re.search(r"/reinitialiser/[^\s<]+", page.content.decode()).group()
+        self.client.logout()
+        self.assertContains(self.client.get(link, follow=True), "Nouveau mot de passe")
+        member.set_password("autre")
+        member.save()
+        self.client.logout()
+        self.assertContains(self.client.get(link, follow=True), "Lien expiré")

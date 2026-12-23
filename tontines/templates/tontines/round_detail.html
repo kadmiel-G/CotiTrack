@@ -44,7 +44,7 @@
         {% for row in status.rows %}
             {% with p=row.participation %}
             <tr>
-                <td><strong>{{ p.user.display_name }}</strong>{% if p.user_id == request.user.pk %} <span class="small muted">c'est toi</span>{% endif %}</td>
+                <td><strong>{{ p.user.display_name }}</strong>{% if p.user_id == request.user.pk %} <span class="small muted">c'est toi</span>{% endif %}{% if p.has_left %} <span class="badge badge-plain">Remplacé depuis</span>{% endif %}</td>
                 <td class="num" data-label="Payé">{{ row.paid|money }} <span class="muted">sur {{ status.due|money:tontine.currency }}</span></td>
                 <td data-label="Statut">
                     {% if row.state == "paid" %}<span class="badge badge-success">Payé</span>

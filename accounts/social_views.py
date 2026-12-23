@@ -7,9 +7,9 @@ from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.debug import sensitive_post_parameters
 
-from . import social
+from . import social, throttle
 from .forms import SocialNameForm
-from .models import User
+from .models import RecoveryCode, User
 
 MAX_TRIES = 5
 
@@ -26,6 +26,19 @@ def _finish(request, sociallogin, user):
     if url_has_allowed_host_and_scheme(target, {request.get_host()}, require_https=request.is_secure()):
         return redirect(target)
     return redirect("dashboard")
+
+
+def _find_by_password(request, users, password):
+    """Le compte ouvert par ce mot de passe, avec la même limite d'essais que la connexion."""
+    ip = throttle.client_ip(request)
+    blocked = False
+    for user in users:
+        if not throttle.allow("login", user.username, ip):
+            blocked = True
+        elif user.check_password(password):
+            throttle.succeeded("login", user.username, ip)
+            return user, False
+    return None, blocked
 
 
 def cancelled(request):
@@ -75,16 +88,17 @@ def link_account(request):
         if "forgot" in request.POST and can_reset:
             user = users[0]
             with transaction.atomic():
-                # L'ancien mot de passe et les sessions déjà ouvertes ne marchent plus.
+                # L'ancien mot de passe, le code de secours et les sessions ouvertes ne marchent plus.
                 user.set_unusable_password()
                 user.save(update_fields=["password"])
+                RecoveryCode.objects.filter(user=user).delete()
                 sociallogin.connect(request, user)
             messages.success(
                 request, f"Compte retrouvé. Connecte-toi désormais avec {sociallogin.provider.name}."
             )
             return _finish(request, sociallogin, user)
         password = request.POST.get("password", "")
-        user = next((u for u in users if u.check_password(password)), None)
+        user, blocked = _find_by_password(request, users, password)
         if user:
             sociallogin.connect(request, user)
             messages.success(
@@ -95,7 +109,7 @@ def link_account(request):
             social.clear_pending(request)
             messages.error(request, "Trop d'essais. Recommence la connexion.")
             return redirect("login")
-        error = "Mot de passe incorrect."
+        error = throttle.TOO_MANY if blocked else "Mot de passe incorrect."
     return render(request, "accounts/social_link.html", {
         "email": email, "provider": sociallogin.provider.name, "error": error, "can_reset": can_reset,
     })

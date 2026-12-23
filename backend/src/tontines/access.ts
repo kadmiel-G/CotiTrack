@@ -32,6 +32,21 @@ export const ContributionMethods = [
   'AUTRE',
 ] as const;
 
+/**
+ * Doit cotiser à ce tour, y compris un membre remplacé depuis
+ * (voir Round.members côté Django).
+ */
+export function takesPartIn(
+  p: { status: string; first_round: number | null; last_round: number | null },
+  roundNumber: number,
+): boolean {
+  return (
+    (p.status === ParticipationStatus.ACTIVE || p.last_round !== null) &&
+    (p.first_round === null || p.first_round <= roundNumber) &&
+    (p.last_round === null || p.last_round >= roundNumber)
+  );
+}
+
 /** Compte pour un tour : ni rejeté, ni annulé. */
 export function isLive(status: string): boolean {
   return (

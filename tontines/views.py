@@ -4,14 +4,17 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db.models import Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from accounts import recovery
+
 from . import services
-from .forms import AddGuestForm, AddMemberForm, ContributionForm, JoinForm, RejectForm, TontineForm
+from .forms import AddGuestForm, AddMemberForm, ContributionForm, JoinForm, RejectForm, ReplaceMemberForm, TontineForm
 from .models import Contribution, Participation, Round, Tontine
 
 
@@ -72,7 +75,10 @@ def get_visible_round(user, pk):
 
 @login_required
 def dashboard(request):
-    return render(request, "tontines/dashboard.html", services.dashboard_data(request.user))
+    return render(request, "tontines/dashboard.html", {
+        **services.dashboard_data(request.user),
+        "suggest_recovery_code": recovery.should_suggest(request.user),
+    })
 
 
 @login_required
@@ -252,8 +258,49 @@ def member_remove(request, pk, participation_pk):
     tontine = get_visible_tontine(request.user, pk)
     participation = _get_participation(tontine, participation_pk)
     services.remove_member(tontine, request.user, participation)
+    if participation.user_id == request.user.pk:
+        messages.success(request, f"Tu as quitté « {tontine.name} ».")
+        return redirect("dashboard")
     messages.success(request, f"{participation.user.username} a été retiré.")
     return redirect("tontine_detail", pk=pk)
+
+
+@login_required
+@handle_validation
+def member_replace(request, pk, participation_pk):
+    """Après le lancement : une autre personne prend la place d'un membre."""
+    tontine = get_visible_tontine(request.user, pk)
+    if not services.can_manage(tontine, request.user):
+        raise PermissionDenied
+    participation = _get_participation(tontine, participation_pk)
+    try:
+        start = services.takeover_round(participation)
+    except ValidationError as exc:
+        for message in _errors(exc):
+            messages.error(request, message)
+        return redirect("tontine_detail", pk=pk)
+    form = ReplaceMemberForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            newcomer = services.replace_member(
+                tontine, request.user, participation,
+                new_user=form.user, guest_name=form.cleaned_data["name"],
+            )
+        except ValidationError as exc:
+            for message in _errors(exc):
+                form.add_error(None, message)
+        else:
+            messages.success(
+                request, f"{newcomer.user.display_name} remplace {participation.user.display_name}."
+            )
+            return redirect("tontine_detail", pk=pk)
+    return render(request, "tontines/member_replace.html", {
+        "tontine": tontine, "participation": participation, "form": form, "start": start,
+        "won_round": participation.rounds_won.first(),
+        "already_paid": participation.contributions.filter(
+            status=Contribution.Status.CONFIRMED
+        ).aggregate(total=Sum("amount"))["total"] or 0,
+    })
 
 
 @login_required
@@ -317,7 +364,7 @@ def _contribution_form(round_obj, user, data=None, status=None):
         }
     if collector:
         participations = [
-            p for p in tontine.active_participations().select_related("user")
+            p for p in round_obj.members().select_related("user")
             if payable is None or p.pk in payable
         ]
         if not participations:

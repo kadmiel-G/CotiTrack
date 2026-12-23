@@ -1,0 +1,27 @@
+# CotiTrack tutoie : ces messages remplacent ceux de Django, qui vouvoient.
+# Après une modification : pybabel compile -d locale -D django (ou manage.py compilemessages).
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Enter a valid date."
+msgstr "Indique une date valide."
+
+msgid "Enter a valid email address."
+msgstr "Indique une adresse e-mail valide."
+
+msgid "Enter a number."
+msgstr "Indique un nombre."
+
+msgid "Enter a whole number."
+msgstr "Indique un nombre entier."
+
+#, python-format
+msgid "Ensure this value is greater than or equal to %(limit_value)s."
+msgstr "Le minimum est %(limit_value)s."
+
+#, python-format
+msgid "Select a valid choice. %(value)s is not one of the available choices."
+msgstr "Choisis une valeur de la liste."

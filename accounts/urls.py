@@ -21,6 +21,8 @@ urlpatterns = [
     path("connexion/relier/", social_views.link_account, name="social_link"),
     path("inscription/nom/", social_views.choose_name, name="social_name"),
     path("mot-de-passe-oublie/", views.PasswordResetView.as_view(), name="password_reset"),
+    path("mot-de-passe-oublie/code/", views.recover, name="recover"),
+    path("compte/code-de-secours/", views.recovery_code, name="recovery_code"),
     path("mot-de-passe-oublie/envoye/", views.PasswordResetDoneView.as_view(), name="password_reset_done"),
     path(
         "reinitialiser/<uidb64>/<token>/",

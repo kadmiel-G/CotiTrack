@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Remplacer {{ participation.user.display_name }}{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'tontine_detail' tontine.pk %}">Retour à {{ tontine.name }}</a>
+<div class="page-head"><div>
+    <h1>Remplacer {{ participation.user.display_name }}</h1>
+    <p>Une autre personne prend sa place dans la tontine.</p>
+</div></div>
+<section class="card">
+    <ul>
+        <li>La nouvelle personne cotise à partir du tour {{ start }} et reçoit la cagnotte du tour {{ won_round.number }}.</li>
+        <li>{{ participation.user.display_name }} n'aura plus accès au groupe. Ses versements passés restent à son nom.</li>
+        {% if already_paid %}<li>{{ participation.user.display_name }} a déjà versé <strong class="num">{{ already_paid|money:tontine.currency }}</strong>. Mettez-vous d'accord sur son remboursement : CotiTrack ne le calcule pas.</li>{% endif %}
+    </ul>
+    <form method="post" novalidate onsubmit="return confirm('Confirmer le remplacement ? Il sera inscrit au journal.');">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="error-box" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+        {% include "tontines/_field.html" with field=form.username %}
+        {% include "tontines/_field.html" with field=form.name %}
+        <button class="btn">Remplacer</button>
+    </form>
+</section>
+{% endblock %}

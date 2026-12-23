@@ -15,6 +15,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
+from . import recovery
+from .models import RecoveryCode
+
 User = get_user_model()
 
 EC_KEY = ec.generate_private_key(ec.SECP256R1())
@@ -214,7 +217,16 @@ class ExistingAccountTests(SocialTestCase):
         self.client.post("/connexion/relier/", {"password": "Soleil-2026!"})
         self.assertEqual(self.user_id(), 0)
 
+    def test_same_limit_as_the_login_page(self):
+        for _ in range(8):
+            self.client.post("/connexion/", {"username": "awa", "password": "faux"})
+        self.google()
+        response = self.client.post("/connexion/relier/", {"password": "Soleil-2026!"})
+        self.assertContains(response, "Trop d&#x27;essais")
+        self.assertEqual(self.user_id(), 0)
+
     def test_forgotten_password_removes_the_old_one_and_its_sessions(self):
+        recovery.create_code(self.user)
         other_phone = self.client_class()
         other_phone.force_login(self.user)
         self.google()
@@ -223,6 +235,7 @@ class ExistingAccountTests(SocialTestCase):
         self.assertEqual(self.user_id(), self.user.pk)
         self.user.refresh_from_db()
         self.assertFalse(self.user.has_usable_password())
+        self.assertFalse(RecoveryCode.objects.exists())
         self.assertEqual(self.client.get("/tableau-de-bord/").status_code, 200)
         self.assertEqual(other_phone.get("/tableau-de-bord/").status_code, 302)
 
