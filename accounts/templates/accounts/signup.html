@@ -6,7 +6,7 @@
     <span class="active" aria-current="page">Créer un compte</span>
 </div>
 <h1>Créer ton compte</h1>
-<p class="subtitle">Gratuit. Ensuite, crée ta tontine ou rejoins celle d'un proche avec son code.</p>
+<p class="subtitle">{% if invited %}Gratuit. Tu rejoins <strong>{{ invited.name }}</strong> dès que ton compte est créé.{% else %}Gratuit. Ensuite, crée ta tontine ou rejoins celle d'un proche avec son code.{% endif %}</p>
 <form method="post" novalidate>
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="error-box" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
@@ -22,7 +22,7 @@
     <div class="form-row">
         <label class="check"><input type="checkbox" name="remember" value="1" {% if not form.is_bound or request.POST.remember %}checked{% endif %}> Rester connecté 48 h sur cet appareil</label>
     </div>
-    <button class="btn btn-block" type="submit">Créer mon compte</button>
+    <button class="btn btn-block" type="submit">Créer mon compte{% if invited %} et rejoindre{% endif %}</button>
 </form>
-<p class="form-note">Déjà inscrit ? <a href="{% url 'login' %}">Se connecter</a></p>
+<p class="form-note">Déjà inscrit ? <a href="{% url 'login' %}">Se connecter</a><br><a href="{% url 'discover' %}">Découvrir CotiTrack</a></p>
 {% endblock %}

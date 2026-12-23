@@ -55,3 +55,33 @@ document.addEventListener("DOMContentLoaded", function () {
         try { localStorage.setItem("ct-prefs", JSON.stringify(ctPrefs)); } catch (e) {}
     });
 });
+
+/* La ruche : on peut arrêter l'animation (choix gardé sur l'appareil), et elle
+   s'arrête seule hors de l'écran pour ménager la batterie. */
+(function () {
+    var hives = document.querySelectorAll("[data-hive]");
+    if (!hives.length || matchMedia("(prefers-reduced-motion: reduce)").matches) { return; }
+    var stopped = false;
+    try { stopped = localStorage.getItem("ct-hive") === "stop"; } catch (e) { /* stockage bloqué */ }
+    hives.forEach(function (hive) {
+        var button = hive.closest(".hive-box").querySelector("[data-hive-pause]");
+        var visible = true;
+        function apply() {
+            hive.classList.toggle("is-paused", stopped || !visible);
+            button.textContent = stopped ? "Relancer l'animation" : "Arrêter l'animation";
+        }
+        button.hidden = false;
+        button.addEventListener("click", function () {
+            stopped = !stopped;
+            try { localStorage.setItem("ct-hive", stopped ? "stop" : "play"); } catch (e) { /* idem */ }
+            apply();
+        });
+        if ("IntersectionObserver" in window) {
+            new IntersectionObserver(function (entries) {
+                visible = entries[entries.length - 1].isIntersecting;
+                apply();
+            }).observe(hive);
+        }
+        apply();
+    });
+})();

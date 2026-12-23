@@ -8,7 +8,7 @@
 {% include "_splash.html" %}
 <div class="auth-page">
     <aside class="auth-side">
-        <a class="brand" href="{% url 'home' %}">{% include "_brand.html" %}</a>
+        <a class="brand" href="{% url 'discover' %}">{% include "_brand.html" %}</a>
         <div class="hero-faces" aria-hidden="true">{% face "barbe" %}{% face "foulard" %}{% face "tresses" %}{% face "voile" %}{% face "afro" %}</div>
         <div>
             <h2>Chacun son tour, et tout le monde le voit.</h2>
@@ -16,7 +16,7 @@
         </div>
     </aside>
     <main class="auth-form">
-        <a class="brand" href="{% url 'home' %}">{% include "_brand.html" %}</a>
+        <a class="brand" href="{% url 'discover' %}">{% include "_brand.html" %}</a>
         <div class="faces-stack auth-faces" aria-hidden="true">{% face "foulard" %}{% face "barbe" %}{% face "voile" %}{% face "tresses" %}{% face "afro" %}</div>
         {% block form %}{% endblock %}
         <p class="security">CotiTrack ne conserve aucun argent : l'application garde seulement la trace des cotisations.</p>

@@ -1,6 +1,8 @@
+import json
 import re
 from datetime import timedelta
 
+from django.conf import settings
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from django.utils import timezone
@@ -68,7 +70,7 @@ class SplashScreenTests(TestCase):
         self.assertContains(response, "css/splash.css")
 
     def test_home_page(self):
-        self.assert_has_splash(self.client.get("/"))
+        self.assert_has_splash(self.client.get("/decouvrir/"))
 
     def test_login_and_signup_pages(self):
         self.assert_has_splash(self.client.get("/connexion/"))
@@ -235,7 +237,8 @@ class RecoveryCodeTests(TestCase):
         response = self.client.post("/inscription/?next=/tontines/nouvelle/", {
             "username": "Reine", "password1": "Soleil-2026!", "password2": "Soleil-2026!",
         })
-        self.assertContains(response, 'href="/tontines/nouvelle/"')
+        # Ensuite vient le choix du visage, puis la page demandée au départ.
+        self.assertContains(self.client.get(response.context["target"]), 'href="/tontines/nouvelle/">Plus tard')
         code = response.context["code"]
         self.assertContains(response, code)
         self.assertEqual(recovery.find_user("Reine", code).username, "Reine")
@@ -246,7 +249,8 @@ class RecoveryCodeTests(TestCase):
             "username": "Reine", "email": "reine@exemple.test",
             "password1": "Soleil-2026!", "password2": "Soleil-2026!",
         })
-        self.assertRedirects(response, "/tableau-de-bord/", fetch_redirect_response=False)
+        # Pas de code de secours : seulement le choix du visage.
+        self.assertRedirects(response, "/portrait/?bienvenue=1&next=%2Ftableau-de-bord%2F")
 
     def test_recover_changes_password_and_code(self):
         response = self.recover()
@@ -407,3 +411,27 @@ class MenuTests(TestCase):
         for _ in range(throttle.LIMIT_PAIR + 1):
             page = self.post_settings("password", old_password="faux", new_password1="x", new_password2="x")
         self.assertContains(page, throttle.TOO_MANY, html=True)
+
+
+class OpeningTests(TestCase):
+    """Après l'animation d'ouverture : l'inscription, ou mon espace."""
+
+    def test_visitor_goes_to_signup_and_can_still_discover(self):
+        self.assertRedirects(self.client.get("/"), "/inscription/")
+        self.assertContains(self.client.get("/inscription/"), 'href="/decouvrir/"')
+        self.assertContains(self.client.get("/decouvrir/"), "tes projets avancent")
+
+    def test_signed_in_goes_to_own_space_never_to_subscription(self):
+        self.client.force_login(User.objects.create_user("awa", password="x"))
+        for url in ("/", "/decouvrir/"):
+            self.assertRedirects(self.client.get(url), "/tableau-de-bord/")
+
+    def test_logout_leads_to_login(self):
+        self.client.force_login(User.objects.create_user("awa", password="x"))
+        self.assertRedirects(self.client.post("/deconnexion/"), "/connexion/")
+
+    def test_shortcut_starts_at_the_entrance(self):
+        manifest = json.loads((settings.BASE_DIR / "static/app.webmanifest").read_text())
+        self.assertEqual(manifest["start_url"], "/")
+        for icon in manifest["icons"]:
+            self.assertTrue((settings.BASE_DIR / icon["src"].lstrip("/")).exists())

@@ -1,19 +1,22 @@
 from datetime import timedelta
+from urllib.parse import urlencode, urlsplit
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F
+from django.http import QueryDict
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 
-from . import recovery, throttle
+from . import faces, recovery, throttle
 from .forms import (
     ChangePasswordForm, EmailForm, LoginForm, NameForm, NotificationForm, PortraitForm, RecoverForm,
     ResetPasswordForm, SignUpForm,
@@ -32,6 +35,12 @@ def remember_device(request):
 
 
 def home(request):
+    """L'entrée de l'application : mon espace si je suis connecté, sinon l'inscription."""
+    return redirect("dashboard" if request.user.is_authenticated else "signup")
+
+
+def discover(request):
+    """La page de présentation, pour qui veut découvrir CotiTrack avant de s'inscrire."""
     if request.user.is_authenticated:
         return redirect("dashboard")
     return render(request, "accounts/home.html")
@@ -43,6 +52,7 @@ def signup(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
     form = SignUpForm(request.POST or None)
+    invited = _invited_tontine(request)
     if request.method == "POST" and form.is_valid():
         user = form.save()
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
@@ -52,23 +62,62 @@ def signup(request):
                 request, f"Bienvenue ! Pour te reconnecter, ton identifiant est {user.username}."
             )
         target = request.GET.get("next") if _safe(request) else reverse("dashboard")
+        if invited:
+            target = _join_invited(request, user, invited)
+        # Le visage est proposé une fois, avec « Plus tard ».
+        target = f"{reverse('portrait')}?{urlencode({'bienvenue': 1, 'next': target})}"
         if user.email and settings.EMAIL_ENABLED:
             return redirect(target)
         # Sans e-mail, ce code est le seul moyen de retrouver le compte.
         return _show_code(request, user, target)
-    return render(request, "accounts/signup.html", {"form": form})
+    return render(request, "accounts/signup.html", {"form": form, "invited": invited})
+
+
+def _invited_tontine(request):
+    """La tontine d'un lien d'invitation, si l'inscription en vient et qu'on peut encore la rejoindre."""
+    from tontines.services import find_by_code
+
+    target = urlsplit(request.GET.get("next", "")) if _safe(request) else None
+    if not target or target.path != reverse("tontine_join"):
+        return None
+    tontine = find_by_code(QueryDict(target.query).get("code"))
+    return tontine if tontine and tontine.is_draft else None
+
+
+def _join_invited(request, user, tontine):
+    """Le bouton « Créer mon compte et rejoindre » fait les deux. Renvoie la page suivante."""
+    from tontines.services import join_by_code
+
+    try:
+        join_by_code(user, tontine.invite_code)
+    except ValidationError as exc:
+        messages.error(request, f"Ton compte est créé, mais tu n'as pas pu rejoindre « {tontine.name} ». {' '.join(exc.messages)}")
+        return reverse("dashboard")
+    messages.success(request, f"Bienvenue dans « {tontine.name} » !")
+    return reverse("tontine_detail", args=[tontine.pk])
 
 
 @login_required
 def portrait(request):
-    """Choisir le visage que les autres membres voient, ou garder ses initiales."""
-    form = PortraitForm(request.POST or None, instance=request.user)
-    if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, "C'est enregistré : ton groupe te voit comme ça.")
-        return redirect("dashboard")
+    """Composer le visage que les autres membres voient, ou garder ses initiales."""
+    user = request.user
+    target = request.GET.get("next") if _safe(request) else reverse("dashboard")
+    form = PortraitForm(request.POST if request.POST.get("action") != "initials" else None)
+    if request.method == "POST":
+        initials = request.POST.get("action") == "initials"
+        if initials or form.is_valid():
+            user.portrait = "" if initials else form.cleaned_data["portrait"]
+            user.save(update_fields=["portrait"])
+            messages.success(request, "C'est enregistré : ton groupe te voit comme ça.")
+            return redirect(target)
+    parts = faces.parts_of(request.GET.get("modele") or user.portrait)
+    keep = request.GET.copy()
+    keep.pop("modele", None)
     return render(request, "accounts/portrait.html", {
-        "portraits": User.Portrait.choices, "form": form, "chosen": request.user.portrait,
+        "portraits": User.Portrait.choices, "parts": parts, "groups": faces.editor_groups(parts),
+        "editor_data": faces.editor_data(), "invalid": request.method == "POST",
+        "welcome": "bienvenue" in request.GET, "target": target,
+        "preset_query": f"{keep.urlencode()}&" if keep else "",
     })
 
 

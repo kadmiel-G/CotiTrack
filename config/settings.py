@@ -170,7 +170,7 @@ SUPPORT_WHATSAPP = "".join(c for c in os.getenv("SUPPORT_WHATSAPP", "") if c.isd
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
-LOGOUT_REDIRECT_URL = "home"
+LOGOUT_REDIRECT_URL = "login"
 
 
 LANGUAGE_CODE = "fr-fr"

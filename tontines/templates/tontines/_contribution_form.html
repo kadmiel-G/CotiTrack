@@ -1,9 +1,11 @@
-{# Paramètres : form, round, can_collect. #}
-<section class="card">
-    <div class="card-header"><h2>{% if can_collect %}Enregistrer une cotisation{% else %}Déclarer mon paiement{% endif %}</h2></div>
-    <p class="muted">{% if can_collect %}Le versement est confirmé directement. Tu peux saisir une partie du montant.{% else %}Un collecteur confirmera ta déclaration. Tu peux payer en plusieurs fois.{% endif %}</p>
-    <form method="post" action="{% url 'contribution_add' round.pk %}" novalidate>
+{# Paramètres : form, round, own (ma propre déclaration) et my_row. #}
+{% load coti %}
+<section class="card" id="{% if own %}declarer{% else %}enregistrer{% endif %}">
+    <div class="card-header"><h2>{% if own %}J'ai payé{% else %}Enregistrer une cotisation{% endif %}</h2></div>
+    <p class="muted">{% if own %}Écris le montant que tu as versé. Il te reste <strong class="num">{{ my_row.remaining|money:tontine.currency }}</strong> à payer, en une ou plusieurs fois. Ton paiement reste en attente jusqu'à la confirmation du collecteur.{% else %}Pour un membre qui vient de te remettre son argent. Le versement est confirmé directement.{% endif %}</p>
+    <form method="post" action="{% url 'contribution_add' round.pk %}#{% if own %}declarer{% else %}enregistrer{% endif %}" novalidate>
         {% csrf_token %}
+        {% if form.errors %}<div class="error-box" role="alert">Rien n'est encore enregistré. Corrige le champ indiqué.</div>{% endif %}
         {% if form.participation.is_hidden %}{{ form.participation }}{% else %}{% include "tontines/_field.html" with field=form.participation %}{% endif %}
         <div class="form-row">
             {% include "tontines/_field.html" with field=form.amount %}
@@ -13,6 +15,6 @@
             {% include "tontines/_field.html" with field=form.paid_on %}
             {% include "tontines/_field.html" with field=form.reference %}
         </div>
-        <button class="btn" type="submit">{% if can_collect %}Enregistrer{% else %}Déclarer{% endif %}</button>
+        <button class="btn" type="submit">{% if own %}Envoyer au collecteur{% else %}Enregistrer{% endif %}</button>
     </form>
 </section>

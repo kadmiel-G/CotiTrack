@@ -5,6 +5,7 @@ from . import views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("decouvrir/", views.discover, name="discover"),
     path("inscription/", views.signup, name="signup"),
     path("connexion/", views.LoginView.as_view(), name="login"),
     path("mot-de-passe-oublie/", views.PasswordResetView.as_view(), name="password_reset"),

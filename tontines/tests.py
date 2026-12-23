@@ -1,7 +1,8 @@
 import re
 from datetime import date, timedelta
 from decimal import Decimal
-from urllib.parse import unquote
+from unittest.mock import patch
+from urllib.parse import unquote, urlencode
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -9,6 +10,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts import faces
 from accounts.models import User
 
 from . import notifications, services
@@ -43,6 +45,16 @@ class Fixture(TestCase):
         # Pas de refresh_from_db : l'objet en mémoire doit déjà être à jour.
         self.assertEqual(self.tontine.status, Tontine.Status.ACTIVE)
         return self.tontine.rounds.get(number=1)
+
+    def pay_confirmed(self, round_obj, user, amount=None):
+        """Un versement reçu : le sien passe d'abord par « en attente »."""
+        c = services.record_contribution(
+            round_obj, self.org, self.part(user), amount=amount,
+            method="ESPECES", paid_on=timezone.localdate(),
+        )
+        if c.status == Contribution.Status.PENDING:
+            c = services.review_contribution(c, self.org, approve=True)
+        return c
 
     def part(self, user):
         return self.tontine.participations.get(user=user)
@@ -200,7 +212,7 @@ class ContributionTests(Fixture):
     def test_round_status_and_close(self):
         r1 = self.launch()
         today = timezone.localdate()
-        services.record_contribution(r1, self.org, self.part(self.org), method="ESPECES", paid_on=today)
+        self.pay_confirmed(r1, self.org)
         services.record_contribution(r1, self.org, self.part(self.bob), method="ESPECES", paid_on=today)
         status = services.round_status(r1)
         self.assertEqual(status["collected"], Decimal("20000"))
@@ -288,7 +300,7 @@ class ViewTests(Fixture):
             "participation": bob_part.pk, "amount": "5000", "method": "MOBILE_MONEY",
             "paid_on": timezone.localdate().isoformat(), "reference": "MM123",
         })
-        self.assertRedirects(resp, reverse("round_detail", args=[round1.pk]))
+        self.assertRedirects(resp, reverse("round_detail", args=[round1.pk]) + "#top")
         contribution = Contribution.objects.get(participation=bob_part)
         self.assertEqual(contribution.status, Contribution.Status.PENDING)
 
@@ -487,7 +499,7 @@ class GroupTests(Fixture):
         self.assertEqual(services.find_by_code(f" {code[:4]} {code[4:].lower()} "), self.tontine)
         self.assertIsNone(services.find_by_code(""))
 
-    def test_invitation_page_then_signup_then_join(self):
+    def test_invitation_page_then_signup_joins(self):
         url = f"{reverse('tontine_join')}?code={self.tontine.invite_code}"
         page = self.client.get(url)
         self.assertContains(page, "Tontine du marché")
@@ -497,11 +509,8 @@ class GroupTests(Fixture):
         resp = self.client.post(signup, {
             "username": "Fifamè", "password1": "Soleil-2026!", "password2": "Soleil-2026!",
         })
-        # Le code de secours s'affiche, puis « continuer » mène à l'invitation.
-        resp = self.client.get(resp.context["target"])
-        self.assertContains(resp, "t'invite dans")
-        resp = self.client.post(url, {"code": self.tontine.invite_code})
-        self.assertRedirects(resp, reverse("tontine_detail", args=[self.tontine.pk]))
+        # Le code de secours s'affiche ; la personne est déjà dans le groupe.
+        self.assertContains(resp, "Bienvenue dans")
         self.assertRedirects(self.client.get(url), reverse("tontine_detail", args=[self.tontine.pk]))
 
     def test_join_without_code_needs_login(self):
@@ -541,31 +550,206 @@ class TontineFormTests(TestCase):
 
 
 class PortraitTests(Fixture):
-    def test_choose_portrait_then_back_to_initials(self):
+    def parts(self, **changes):
+        return {**faces.PRESETS["foulard"], "cheveux": "#1d1210", **changes}
+
+    def test_compose_a_face_then_back_to_initials(self):
         self.client.force_login(self.org)
         self.assertContains(self.client.get(reverse("dashboard")), "Choisis ton visage")
-        self.client.post(reverse("portrait"), {"portrait": "foulard"})
+        self.client.post(reverse("portrait"), self.parts(coiffe="voile", tissu="#7a4fd0"))
         self.org.refresh_from_db()
-        self.assertEqual(self.org.portrait, "foulard")
-        self.assertContains(self.client.get(reverse("dashboard")), "#foulard")
-        self.client.post(reverse("portrait"), {"portrait": ""})
+        chosen = faces.decode(self.org.portrait)
+        self.assertEqual((chosen["coiffe"], chosen["tissu"], chosen["habit"]), ("voile", "#7a4fd0", "#a3124a"))
+        self.assertContains(self.client.get(reverse("dashboard")), 'visage.svg#voile" color="#7a4fd0"')
+        self.assertContains(self.client.get(reverse("portrait")), 'value="voile" checked')
+        self.client.post(reverse("portrait"), {"action": "initials"})
         self.org.refresh_from_db()
         self.assertEqual(self.org.portrait, "")
 
-    def test_unknown_portrait_is_refused(self):
+    def test_unknown_or_missing_part_is_refused(self):
         self.client.force_login(self.org)
-        response = self.client.post(reverse("portrait"), {"portrait": "<script>"})
-        self.assertContains(response, "Choisis un des visages")
-        self.org.refresh_from_db()
-        self.assertEqual(self.org.portrait, "")
+        for data in (self.parts(peau="<script>"), {"peau": "#4f2d1b"}, {}):
+            self.assertContains(self.client.post(reverse("portrait"), data), "Choisis un des visages")
+            self.org.refresh_from_db()
+            self.assertEqual(self.org.portrait, "")
+
+    def test_existing_portrait_still_shows_and_opens_in_the_editor(self):
+        self.org.portrait = "kufi"
+        self.org.save()
+        self.client.force_login(self.org)
+        self.assertContains(self.client.get(reverse("dashboard")), "portraits.svg#kufi")
+        self.assertContains(self.client.get(reverse("portrait")), 'value="kufi" checked')
 
     def test_login_is_required(self):
         self.assertEqual(self.client.get(reverse("portrait")).status_code, 302)
 
-    def test_every_choice_exists_in_the_drawing(self):
-        drawing = (settings.BASE_DIR / "static/img/portraits.svg").read_text()
+    def test_next_stays_on_this_site(self):
+        self.client.force_login(self.org)
+        url = f"{reverse('portrait')}?bienvenue=1&next=https://pirate.example/"
+        self.assertNotContains(self.client.get(url), "pirate.example/\"")
+        self.assertRedirects(self.client.post(url, self.parts()), reverse("dashboard"))
+
+    def test_codes(self):
+        for name, parts in faces.PRESETS.items():
+            code = faces.encode(parts)
+            self.assertLessEqual(len(code), 20)
+            self.assertEqual({**faces.decode(code), **parts}, faces.decode(code), name)
+        for wrong in ("", "v", "foulard", "vzzzzzzzzzzz", "v00000000000\n", None):
+            self.assertIsNone(faces.decode(wrong))
+
+    def test_every_part_exists_in_the_drawings(self):
+        portraits = (settings.BASE_DIR / "static/img/portraits.svg").read_text()
         for value in User.Portrait.values:
-            self.assertIn(f'<symbol id="{value}"', drawing)
+            self.assertIn(f'<symbol id="{value}"', portraits)
+            self.assertIn(value, faces.PRESETS)
+        pieces = (settings.BASE_DIR / "static/img/visage.svg").read_text()
+        for symbol, _, _ in faces.LAYERS:
+            self.assertIn(f'<symbol id="{symbol}"', pieces)
+
+
+class PaymentFlowTests(Fixture):
+    """Les blocages trouvés par l'étude de l'interaction."""
+
+    def setUp(self):
+        super().setUp()
+        self.round = self.launch()
+        self.url = reverse("contribution_add", args=[self.round.pk])
+
+    def data(self, member, **changes):
+        part = self.part(member)
+        return {"participation": part.pk, "amount": "10000", "method": "MOBILE_MONEY",
+                "paid_on": timezone.localdate().isoformat(), "reference": "TX-42", **changes}
+
+    def declare(self, member, **changes):
+        self.client.force_login(member)
+        return self.client.post(self.url, self.data(member, **changes))
+
+    def test_refused_amount_keeps_everything_typed(self):
+        page = self.declare(self.bob, amount="99999999")
+        self.assertContains(page, "Il reste")
+        self.assertContains(page, 'value="TX-42"')
+        self.assertEqual(page.context["own_form"]["method"].value(), "MOBILE_MONEY")
+        self.assertFalse(Contribution.objects.exists())
+        self.assertContains(self.declare(self.bob, amount=""), 'value="TX-42"')
+
+    def test_button_follows_what_the_member_has_paid(self):
+        page = reverse("tontine_detail", args=[self.tontine.pk])
+        self.client.force_login(self.bob)
+        self.assertContains(self.client.get(page), "J'ai payé")
+        self.declare(self.bob, amount=str(int(self.tontine.contribution_amount)))
+        self.assertContains(self.client.get(page), "Ton paiement est en attente")
+        self.assertNotContains(self.client.get(page), "J'ai payé")
+        services.confirm_contributions(self.org, Contribution.objects.values_list("pk", flat=True))
+        self.assertContains(self.client.get(page), "Tu as payé ce tour")
+
+    def test_confirm_all_only_touches_listed_payments_and_checks_rights(self):
+        amount = str(int(self.tontine.contribution_amount))
+        self.declare(self.bob, amount=amount)
+        first = Contribution.objects.get()
+        self.declare(self.carla, amount=amount)
+        second = Contribution.objects.exclude(pk=first.pk).get()
+        url = reverse("contributions_confirm")
+        self.client.post(url, {"contribution": [first.pk, second.pk]})  # simple membre
+        self.assertEqual(Contribution.objects.filter(status="EN_ATTENTE").count(), 2)
+        self.client.force_login(self.org)
+        self.assertContains(self.client.get(reverse("dashboard")), "Tout confirmer (2)")
+        self.client.post(url, {"contribution": [first.pk, "x"]})
+        second.refresh_from_db()
+        self.assertEqual(second.status, "EN_ATTENTE")
+        self.client.post(url, {"contribution": [first.pk, second.pk]})
+        self.assertFalse(Contribution.objects.filter(status="EN_ATTENTE").exists())
+
+    def test_collector_cannot_confirm_own_payment_with_the_others(self):
+        Participation.objects.filter(tontine=self.tontine, user=self.bob).update(role=Participation.Role.COLLECTOR)
+        self.declare(self.bob, amount=str(int(self.tontine.contribution_amount)))
+        own = Contribution.objects.get()
+        self.assertEqual(services.confirm_contributions(self.bob, [own.pk]), 0)
+
+
+class OwnPaymentTests(Fixture):
+    """« J'ai payé » : on saisit le montant, puis c'est en attente jusqu'à la confirmation."""
+
+    def setUp(self):
+        super().setUp()
+        self.round = self.launch()
+        self.page = reverse("round_detail", args=[self.round.pk])
+
+    def pay(self, user, amount="10000", member=None):
+        self.client.force_login(user)
+        return self.client.post(reverse("contribution_add", args=[self.round.pk]), {
+            "participation": self.part(member or user).pk, "amount": amount, "method": "ESPECES",
+            "paid_on": timezone.localdate().isoformat(),
+        }, follow=True)
+
+    def state(self, user):
+        return next(r["state"] for r in services.round_status(self.round)["rows"] if r["participation"].user == user)
+
+    def test_amount_is_typed_by_the_member(self):
+        self.client.force_login(self.bob)
+        form = self.client.get(self.page).context["own_form"]
+        self.assertIsNone(form["amount"].value())
+        self.assertContains(self.pay(self.bob, amount=""), "Écris le montant que tu as versé.")
+        self.assertFalse(Contribution.objects.exists())
+        self.assertContains(self.pay(self.bob, amount="4000"), "4\u202f000 FCFA déclarés")
+        self.assertEqual((self.state(self.bob), Contribution.objects.get().amount), ("pending", Decimal("4000")))
+
+    def test_organizer_waits_for_the_other_collector(self):
+        services.set_member_role(self.tontine, self.org, self.part(self.bob), Participation.Role.COLLECTOR)
+        self.assertContains(self.pay(self.org), "un collecteur doit le confirmer")
+        own = Contribution.objects.get()
+        self.assertEqual(own.status, Contribution.Status.PENDING)
+        self.assertNotContains(self.client.get(self.page), reverse("contribution_confirm", args=[own.pk]))
+        self.assertEqual(services.dashboard_data(self.org)["to_review_count"], 0)
+        self.assertEqual(services.confirm_contributions(self.org, [own.pk]), 0)
+        with self.assertRaises(ValidationError):
+            services.review_contribution(own, self.org, approve=True)
+        services.review_contribution(own, self.bob, approve=True)
+        self.assertEqual(self.state(self.org), "paid")
+
+    def test_organizer_alone_confirms_in_a_second_step(self):
+        self.assertContains(self.pay(self.org), "Tu es le seul collecteur")
+        own = Contribution.objects.get()
+        self.assertEqual(own.status, Contribution.Status.PENDING)
+        self.assertEqual(services.dashboard_data(self.org)["to_review"], [own])
+        services.review_contribution(own, self.org, approve=True)
+        self.assertEqual(self.state(self.org), "paid")
+
+    def test_collector_records_others_directly_and_not_himself_in_that_form(self):
+        self.client.force_login(self.org)
+        choices = [str(value) for value, _ in self.client.get(self.page).context["form"].fields["participation"].choices]
+        self.assertNotIn(str(self.part(self.org).pk), choices)
+        self.pay(self.org, member=self.bob)
+        self.assertEqual(self.state(self.bob), "paid")
+
+    def test_member_cannot_declare_for_someone_else(self):
+        self.pay(self.bob, member=self.carla)
+        self.assertFalse(Contribution.objects.exists())
+
+
+class SignupFromInvitationTests(Fixture):
+    def signup(self):
+        invite = f"{reverse('tontine_join')}?code={self.tontine.invite_code}"
+        url = f"{reverse('signup')}?{urlencode({'next': invite})}"
+        self.assertContains(self.client.get(url), "Créer mon compte et rejoindre")
+        return self.client.post(url, {
+            "username": "Afi", "password1": "Karite-2026", "password2": "Karite-2026",
+        })
+
+    def test_signup_joins_then_offers_a_face(self):
+        page = self.signup()
+        user = User.objects.get(username="Afi")
+        self.assertIsNotNone(services.get_participation(self.tontine, user))
+        detail = reverse("tontine_detail", args=[self.tontine.pk])
+        self.assertIn("bienvenue=1", page.context["target"])
+        welcome = self.client.get(page.context["target"])
+        self.assertContains(welcome, "Plus tard")
+        self.assertContains(welcome, f'href="{detail}"')
+
+    def test_full_group_still_creates_the_account(self):
+        with patch("tontines.services.join_by_code", side_effect=ValidationError("Le groupe est complet.")):
+            page = self.signup()
+        self.assertContains(page, "Le groupe est complet.")
+        self.assertTrue(User.objects.filter(username="Afi").exists())
 
 
 class HiveTests(Fixture):
@@ -582,6 +766,29 @@ class HiveTests(Fixture):
         self.assertContains(response, 'class="cell cell-pending"', count=1)
         self.assertContains(response, 'class="cell cell-late cell-receives"', count=1)
         self.assertContains(response, "en retard")
+
+    def test_each_paid_member_sends_a_coin_to_the_pot(self):
+        round_obj = self.launch()
+        self.assertNotContains(self.page(), 'class="coin"')
+        services.record_contribution(
+            round_obj, self.org, self.part(self.bob), method="ESPECES", paid_on=timezone.localdate()
+        )
+        self.assertContains(self.page(), 'class="coin"', count=1)
+        self.assertContains(self.page(), "--beat: 8.00s")
+
+    def test_public_example_is_not_animated(self):
+        self.assertNotContains(self.client.get(reverse("discover")), "data-hive")
+        self.assertContains(self.page(), "data-hive-pause")
+
+    def test_partial_cell_is_filled_to_the_paid_share(self):
+        round_obj = self.launch()
+        round_obj.due_date = timezone.localdate() + timedelta(days=3)
+        round_obj.save()
+        services.record_contribution(
+            round_obj, self.org, self.part(self.bob), amount=Decimal("4000"),
+            method="ESPECES", paid_on=timezone.localdate(),
+        )
+        self.assertContains(self.page(), "--share: 0.40")
 
     def test_positions_are_not_localised(self):
         self.launch()
@@ -617,10 +824,7 @@ class HomeDataTests(Fixture):
         self.tontine.start_date = timezone.localdate() + timedelta(days=3)
         self.tontine.save()
         round_obj = self.launch()
-        services.record_contribution(
-            round_obj, self.org, self.part(self.org), amount=Decimal("4000"),
-            method="ESPECES", paid_on=timezone.localdate(),
-        )
+        self.pay_confirmed(round_obj, self.org, Decimal("4000"))
         self.assertEqual(home_data(self.org)["to_pay"].my_remaining, Decimal("6000"))
 
     def test_suspended_tontine_asks_for_nothing(self):
@@ -640,10 +844,7 @@ class ReplaceMemberTests(Fixture):
         self.dede = make_user("dede")
 
     def pay(self, user, number, amount=None):
-        return services.record_contribution(
-            self.tontine.rounds.get(number=number), self.org, self.part(user),
-            amount=amount, method="ESPECES", paid_on=timezone.localdate(),
-        )
+        return self.pay_confirmed(self.tontine.rounds.get(number=number), user, amount)
 
     def replace(self, user, **kwargs):
         return services.replace_member(self.tontine, self.org, self.part(user), **(kwargs or {"new_user": self.dede}))
@@ -913,8 +1114,8 @@ class ScreenTests(Fixture):
         url = reverse("round_detail", args=[r1.pk])
         self.client.force_login(self.bob)
         page = self.client.get(url).content.decode()
-        self.assertEqual(page.count("Déclarer mon paiement</h2>"), 1)
-        self.assertLess(page.index("Déclarer mon paiement</h2>"), page.index("Qui a payé ?"))
+        self.assertEqual(page.count("J'ai payé</h2>"), 1)
+        self.assertLess(page.index("J'ai payé</h2>"), page.index("Qui a payé ?"))
         self.client.force_login(self.org)
         page = self.client.get(url).content.decode()
         self.assertEqual(page.count("Enregistrer une cotisation</h2>"), 1)

@@ -2,8 +2,9 @@ from decimal import Decimal, InvalidOperation
 
 from django import template
 from django.templatetags.static import static
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 
+from accounts import faces
 from accounts.models import User
 from tontines.models import Tontine
 from tontines.money import format_money
@@ -61,7 +62,10 @@ def has_business(user):
 
 @register.simple_tag
 def face(portrait):
-    """Un des visages dessinés. Décoratif : le nom est toujours écrit à côté."""
+    """Un modèle ou un visage composé. Décoratif : le nom est toujours écrit à côté."""
+    parts = faces.decode(portrait)
+    if parts:
+        return format_html('<span class="hex face">{}</span>', composed_face(parts))
     return format_html(
         '<span class="hex face"><svg viewBox="0 0 100 116" aria-hidden="true"><use href="{}#{}"/></svg></span>',
         static("img/portraits.svg"), portrait,
@@ -74,6 +78,23 @@ def initials_face(user):
         '<span class="hex face face-{}" aria-hidden="true">{}</span>',
         (user.pk or 0) % 4, _initials(user.display_name),
     )
+
+
+@register.simple_tag
+def composed_face(parts):
+    """Le dessin seul d'un visage composé, pièce par pièce."""
+    sprite = static("img/visage.svg")
+    return format_html(
+        '<svg viewBox="0 0 100 116" aria-hidden="true">{}</svg>',
+        format_html_join("", '<use href="{}#{}" color="{}"/>', (
+            (sprite, symbol, color or "currentColor") for symbol, color in faces.layers(parts)
+        )),
+    )
+
+
+@register.simple_tag
+def preset_face(name):
+    return format_html('<span class="hex face">{}</span>', composed_face(faces.parts_of(name)))
 
 
 @register.simple_tag
@@ -96,7 +117,7 @@ def group_types():
 
 
 HIVE_LABELS = {
-    "paid": "payé", "pending": "à confirmer", "partial": "incomplet",
+    "paid": "payé", "pending": "en attente", "partial": "incomplet",
     "unpaid": "pas encore", "late": "en retard", "none": "",
 }
 # Cellules autour du centre : (décalage en largeur, rangée), dans le sens de lecture.
@@ -119,13 +140,40 @@ def _rows(count):
     return places[:count]
 
 
+# Animation : durée d'un aller des pièces, et nombre de départs différents.
+COIN_CYCLE = 8
+COIN_SLOTS = 5
+
+
+def _share(paid, due):
+    """Part déjà payée, entre 0 et 1, en texte pour le style."""
+    return f"{min(paid / due, 1):.2f}" if due else "0"
+
+
+def _coins(cells, center):
+    """Une pièce par membre à jour : elle part de sa cellule vers la cagnotte, au
+    centre de la fleur ou, dans un grand groupe, chez la personne qui la reçoit."""
+    target = center or next(((c["x"], c["y"]) for c in cells if c["receives"]), None)
+    paid = [c for c in cells if c["state"] == "paid" and (c["x"], c["y"]) != target]
+    if not target or not paid:
+        return [], ""
+    slots = min(len(paid), COIN_SLOTS)
+    beat = f"{COIN_CYCLE / slots:.2f}"
+    coins = []
+    for rank, cell in enumerate(paid):
+        cell["delay"] = f"{(rank % slots) * COIN_CYCLE / slots:.2f}"
+        coins.append({"x": cell["x"], "y": cell["y"], "to_x": target[0], "to_y": target[1], "delay": cell["delay"]})
+    return coins, beat
+
+
 @register.inclusion_tag("tontines/_hive.html")
 def hive(participations, status=None, beneficiary=None, currency=""):
     """La ruche : une cellule par membre, bordée selon l'état de sa cotisation."""
     participations = list(participations)
-    states = {}
+    states, shares = {}, {}
     if status:
         for row in status["rows"]:
+            shares[row["participation"].pk] = _share(row["paid"], status["due"])
             state = row["state"]
             if status["is_late"] and state in ("unpaid", "partial"):
                 state = "late"
@@ -141,16 +189,18 @@ def hive(participations, status=None, beneficiary=None, currency=""):
             "label": HIVE_LABELS[states.get(p.pk, "none")],
             "receives": beneficiary is not None and p.pk == beneficiary.pk,
             # En texte : un nombre serait écrit « 0,5 » en français et casserait le style.
-            "x": str(x), "y": str(y),
+            "x": str(x), "y": str(y), "share": shares.get(p.pk, "0"),
         }
         for p, (x, y) in zip(shown, places)
     ]
+    center = 1 if count > 2 else 0
+    coins, beat = _coins(cells, ("1", str(center)) if flower else None)
     last = places[-1] if places else (0, 0)
     return {
         "cells": cells, "count": count, "flower": flower, "extra": extra,
         "extra_x": str(last[0]), "extra_y": str(last[1]),
         "rows": (3 if count > 2 else 1) if flower else last[1] + 1,
-        "center_row": 1 if count > 2 else 0,
+        "center_row": center, "coins": coins, "cycle": COIN_CYCLE, "beat": beat,
         "status": status, "beneficiary": beneficiary, "currency": currency,
         "present": [s for s in ("paid", "pending", "partial", "unpaid", "late") if s in states.values()],
         "labels": HIVE_LABELS,
@@ -159,7 +209,8 @@ def hive(participations, status=None, beneficiary=None, currency=""):
 
 @register.inclusion_tag("tontines/_hive.html")
 def example_hive():
-    """Une ruche d'exemple pour la page d'accueil. Aucun vrai membre."""
+    """Une ruche d'exemple pour la page d'accueil. Aucun vrai membre, et pas
+    d'animation : elle est réservée à la ruche d'une tontine."""
     people = [
         ("Grâce", "tresses", "paid"), ("Awa", "foulard", "paid"), ("Mariam", "voile", "paid"),
         ("Fatou", "afro", "pending"), ("Yao", "barbe", "paid"), ("Sènami", "lunettes", "unpaid"),

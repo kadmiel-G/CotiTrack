@@ -188,6 +188,8 @@ class ContributionForm(forms.Form):
         if fixed_participation is not None:
             self.fields["participation"].initial = str(fixed_participation.pk)
             self.fields["participation"].widget = forms.HiddenInput()
+            self.fields["amount"].label = "Montant versé"
+            self.fields["amount"].error_messages["required"] = "Écris le montant que tu as versé."
         self.fields["amount"].initial = int(default_amount) if default_amount else None
         self.fields["paid_on"].initial = timezone.localdate()
 

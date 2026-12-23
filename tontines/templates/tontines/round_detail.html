@@ -39,9 +39,17 @@
     <p class="round-left">{% if status.missing %}Reste <strong class="num">{{ status.missing|money:tontine.currency }}</strong> à recevoir{% if status.pending %}, {{ status.pending|length }} paiement{{ status.pending|length|pluralize }} à confirmer{% endif %}.{% else %}Tout le monde a payé.{% endif %}</p>
 </section>
 
-{% if form and not can_collect %}{% include "tontines/_contribution_form.html" %}{% endif %}
+{% if to_confirm|length > 1 and can_collect %}
+<form class="confirm-all" method="post" action="{% url 'contributions_confirm' %}" onsubmit="return confirm('Confirmer ces {{ to_confirm|length }} paiements ? Vérifie d\'abord que tu as bien reçu l\'argent de chacun.');">
+    {% csrf_token %}<input type="hidden" name="next" value="{% url 'round_detail' round.pk %}">
+    {% for c in to_confirm %}<input type="hidden" name="contribution" value="{{ c.pk }}">{% endfor %}
+    <button class="btn btn-block">Tout confirmer ({{ to_confirm|length }})</button>
+</form>
+{% endif %}
 
-<section class="card">
+{% if own_form %}{% include "tontines/_contribution_form.html" with form=own_form own=True my_row=my_row %}{% endif %}
+
+<section class="card" id="qui-a-paye">
     <div class="card-header"><h2>Qui a payé ?</h2><span class="muted num">{{ status.confirmed|length }} sur {{ rows|length }}</span></div>
     <ul class="list payers">
         {% for row in rows %}
@@ -53,7 +61,7 @@
                 <div class="meta num">{{ row.paid|money }} sur {{ status.due|money:tontine.currency }}</div>
             </div>
             {% if row.state == "paid" %}<span class="badge badge-paid">Payé</span>
-            {% elif row.state == "pending" %}<span class="badge badge-warning">À confirmer</span>
+            {% elif row.state == "pending" %}<span class="badge badge-warning">En attente</span>
             {% elif row.state == "partial" %}<span class="badge badge-warning badge-partial">Partiel, reste {{ row.remaining|money:tontine.currency }}</span>
             {% elif status.is_late %}<span class="badge badge-danger">En retard</span>
             {% else %}<span class="badge">Pas encore</span>{% endif %}
@@ -82,10 +90,10 @@
 {% endif %}
 
 <div class="grid grid-2">
-{% if my_row and my_row.state == "paid" and round.status == "OUVERT" and not form %}
+{% if my_row and my_row.state == "paid" and round.status == "OUVERT" %}
     <section class="card"><p class="empty">Tu as tout payé pour ce tour. Merci !</p></section>
 {% endif %}
-{% if form and can_collect %}{% include "tontines/_contribution_form.html" %}{% endif %}
+{% if form %}{% include "tontines/_contribution_form.html" %}{% endif %}
 
 {% if can_collect and round.status == "OUVERT" and tontine.status == "ACTIVE" %}
     <section class="card">
