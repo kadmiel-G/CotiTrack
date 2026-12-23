@@ -3,32 +3,41 @@
 {% block title %}Tontines{% endblock %}
 {% block content %}
 <div class="page-head">
-    <div><h1>Tontines</h1><p>Toutes les tontines dont tu es membre.</p></div>
+    <div><h1>Mes tontines</h1></div>
+    {% if groups %}
     <div class="actions">
         <a class="btn" href="{% url 'tontine_create' %}">Créer une tontine</a>
-        <a class="btn btn-secondary" href="{% url 'tontine_join' %}">Rejoindre</a>
+        <a class="btn btn-secondary" href="{% url 'tontine_join' %}">J'ai un code</a>
     </div>
-</div>
-<section class="card">
-    {% if tontines %}
-    <div class="table-wrap">
-    <table class="stack">
-        <thead><tr><th>Nom</th><th>Cotisation</th><th>Fréquence</th><th>Organisée par</th><th>Statut</th></tr></thead>
-        <tbody>
-        {% for tontine in tontines %}
-            <tr>
-                <td><a href="{% url 'tontine_detail' tontine.pk %}">{{ tontine.name }}</a></td>
-                <td class="num" data-label="Cotisation">{{ tontine.contribution_amount|money:tontine.currency }}</td>
-                <td data-label="Fréquence">{{ tontine.get_frequency_display }}</td>
-                <td data-label="Organisée par">{{ tontine.created_by.display_name }}</td>
-                <td>{% include "tontines/_status_badge.html" %}</td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% else %}
-        <p class="empty">Aucune tontine pour l'instant. <a href="{% url 'tontine_create' %}">Crée la première</a> ou <a href="{% url 'tontine_join' %}">rejoins-en une avec un code</a>.</p>
     {% endif %}
+</div>
+{% for title, cards in groups %}
+<h2 class="group-title">{{ title }}</h2>
+<ul class="tontine-cards">
+    {% for card in cards %}
+    <li class="tontine-card">
+        <div class="tontine-card-top">
+            <span class="faces-stack">{% for member in card.faces %}{% user_face member %}{% endfor %}</span>
+            {% if card.tontine.status != "ACTIVE" %}{% include "tontines/_status_badge.html" with tontine=card.tontine %}
+            {% elif card.status.is_late and card.status.missing %}<span class="badge badge-danger">En retard</span>{% endif %}
+        </div>
+        <h3><a href="{% url 'tontine_detail' card.tontine.pk %}">{{ card.tontine.name }}</a></h3>
+        <p class="meta">{{ card.members_count }} membre{{ card.members_count|pluralize }}, <span class="num">{{ card.tontine.contribution_amount|money:card.tontine.currency }}</span> chacun. {{ card.tontine.get_frequency_display }}.</p>
+        {% if card.status %}
+        <div class="progress" role="progressbar" aria-label="Collecté pour le tour {{ card.round.number }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ card.status.collected|percent:card.status.expected }}"><span style="width:{{ card.status.collected|percent:card.status.expected }}%"></span></div>
+        <p class="tontine-card-foot"><span class="num"><strong>{{ card.status.collected|money:card.tontine.currency }}</strong> sur {{ card.status.expected|money:card.tontine.currency }}</span><span>Tour de {{ card.round.beneficiary.user.display_name }}</span></p>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% empty %}
+<section class="lead lead-peach first-tontine">
+    <h2>Ta première tontine</h2>
+    <p>Crée ton groupe et invite tes proches sur WhatsApp, ou rejoins une tontine avec son code.</p>
+    <div class="actions">
+        <a class="btn" href="{% url 'tontine_create' %}">Créer une tontine</a>
+        <a class="btn btn-secondary" href="{% url 'tontine_join' %}">J'ai un code</a>
+    </div>
 </section>
+{% endfor %}
 {% endblock %}

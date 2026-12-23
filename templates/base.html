@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load coti %}<!DOCTYPE html>
 <html lang="fr">
 <head>
     {% include "_head.html" %}
@@ -17,17 +17,16 @@
                     <a href="{% url 'dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
                     <a href="{% url 'tontine_list' %}" {% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' or name == 'tontine_audit' or name == 'tontine_edit' %}aria-current="page"{% endif %}>Tontines</a>
                     <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>Rejoindre</a>
-                    <a href="{% url 'subscription' %}" {% if name == 'subscription' or name == 'plans' or name == 'plan_choose' %}aria-current="page"{% endif %}>Abonnement</a>
-                    {% if user.is_staff %}<a href="{% url 'billing_admin' %}" {% if name == 'billing_admin' %}aria-current="page"{% endif %}>Admin</a>{% endif %}
                 </nav>
                 {% endwith %}
-                <div class="account">
-                    <a class="avatar" href="{% url 'subscription' %}" title="Mon compte et mon abonnement" aria-label="Mon abonnement">{{ user.username|slice:":2"|upper }}</a>
-                    <form method="post" action="{% url 'logout' %}">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-quiet btn-sm">Se déconnecter</button>
-                    </form>
-                </div>
+                {% unread_notifications user as unread %}
+                <a class="bell" href="{% url 'notifications' %}" aria-label="Notifications{% if unread %}, {{ unread }} non lue{{ unread|pluralize }}{% endif %}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20.500h4"/></svg>{% if unread %}<b aria-hidden="true">{% if unread > 9 %}9+{% else %}{{ unread }}{% endif %}</b>{% endif %}
+                </a>
+                <button type="button" class="menu-toggle menu-open" data-menu-open aria-haspopup="dialog" aria-controls="menu" aria-label="Ouvrir le menu">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </button>
+                <noscript><a href="{% url 'profile' %}">Mon compte</a></noscript>
             {% else %}
                 <nav class="nav" aria-label="Compte">
                     <a href="{% url 'login' %}">Se connecter</a>
@@ -36,6 +35,7 @@
             {% endif %}
         </div>
     </header>
+    {% if user.is_authenticated %}{% include "_menu.html" %}{% endif %}
     <main class="container" id="contenu">
         {% if messages %}
             <ul class="messages" role="status">
@@ -51,7 +51,7 @@
         <a href="{% url 'dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg>Accueil</a>
         <a href="{% url 'tontine_list' %}" {% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' or name == 'tontine_audit' or name == 'tontine_edit' %}aria-current="page"{% endif %}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="4.5" r="2" class="fill"/></svg>Tontines</a>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 19.5 7.8v8.4L12 20.5l-7.5-4.300V7.8z"/><path d="M12 9l2.600 1.500v3L12 15l-2.600-1.500v-3z" class="fill"/></svg>Tontines</a>
         <a href="{% url 'tontine_create' %}" {% if name == 'tontine_create' %}aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Créer</a>
         <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>

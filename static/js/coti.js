@@ -29,3 +29,29 @@ document.addEventListener("change", function (event) {
         });
     }
 });
+
+/* Menu : panneau latéral. Échap, le bouton ou un appui à côté le ferment. */
+document.addEventListener("click", function (event) {
+    var menu = document.getElementById("menu");
+    if (!menu) { return; }
+    if (event.target.closest("[data-menu-open]")) {
+        if (menu.showModal) { menu.showModal(); } else { menu.setAttribute("open", ""); }
+    } else if (event.target.closest("[data-menu-close]") || event.target === menu) {
+        if (menu.close) { menu.close(); } else { menu.removeAttribute("open"); }
+    }
+});
+
+/* Paramètres, Affichage : appliqué tout de suite et gardé sur cet appareil. */
+document.addEventListener("DOMContentLoaded", function () {
+    var box = document.querySelector("[data-prefs]");
+    if (!box) { return; }
+    /* ctPrefs et ctApply viennent de templates/_head.html. */
+    box.querySelectorAll("input").forEach(function (input) {
+        input.checked = input.value === (ctPrefs[input.name] || "");
+    });
+    box.addEventListener("change", function (event) {
+        ctPrefs[event.target.name] = event.target.value;
+        ctApply();
+        try { localStorage.setItem("ct-prefs", JSON.stringify(ctPrefs)); } catch (e) {}
+    });
+});

@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib.auth.forms import (
-    AuthenticationForm, PasswordResetForm, SetPasswordMixin, UserCreationForm,
+    AuthenticationForm, PasswordChangeForm, PasswordResetForm, SetPasswordMixin, UserCreationForm,
 )
 
 from . import recovery, throttle
@@ -124,6 +124,95 @@ class ResetPasswordForm(PasswordResetForm):
 
     def get_users(self, email):
         return super().get_users(email.strip())
+
+
+class NameForm(forms.ModelForm):
+    """Le nom que les autres membres voient. L'identifiant de connexion ne change pas."""
+
+    first_name = forms.CharField(
+        max_length=150, label="Ton nom ou surnom",
+        help_text="Les membres de tes tontines voient ce nom.",
+        widget=forms.TextInput(attrs={"autocomplete": "name"}),
+    )
+
+    class Meta:
+        model = User
+        fields = ["first_name"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["first_name"] = self.instance.display_name
+
+    def clean_first_name(self):
+        name = " ".join(self.cleaned_data["first_name"].split())
+        if not any(c.isalnum() for c in name):
+            raise forms.ValidationError("Écris ton nom avec au moins une lettre ou un chiffre.")
+        return name
+
+    def save(self, commit=True):
+        self.instance.last_name = ""  # le nom complet tient dans un seul champ
+        return super().save(commit)
+
+
+class CurrentPasswordMixin:
+    """Redemande le mot de passe, avec la même limite d'essais que la connexion."""
+
+    def check_current_password(self, user, password):
+        ip = throttle.client_ip(self.request)
+        if not throttle.allow("login", user.username, ip):
+            raise forms.ValidationError(throttle.TOO_MANY)
+        if not user.check_password(password):
+            raise forms.ValidationError("Mot de passe incorrect.")
+        throttle.succeeded("login", user.username, ip)
+        return password
+
+
+class EmailForm(CurrentPasswordMixin, forms.ModelForm):
+    """L'e-mail permet de retrouver le compte : un téléphone prêté ne suffit pas pour le changer."""
+
+    email = forms.EmailField(label="Adresse e-mail", widget=forms.EmailInput(attrs={"autocomplete": "email"}))
+    password = forms.CharField(
+        label="Ton mot de passe actuel",
+        widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}),
+    )
+
+    class Meta:
+        model = User
+        fields = ["email"]
+
+    def __init__(self, request, *args, **kwargs):
+        self.request = request
+        super().__init__(*args, **kwargs)
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("Un compte utilise déjà cette adresse e-mail.")
+        return email
+
+    def clean_password(self):
+        return self.check_current_password(self.instance, self.cleaned_data["password"])
+
+
+class ChangePasswordForm(CurrentPasswordMixin, PasswordChangeForm):
+    def __init__(self, request, *args, **kwargs):
+        self.request = request
+        super().__init__(request.user, *args, **kwargs)
+        self.fields["old_password"].label = "Ton mot de passe actuel"
+        self.fields["old_password"].widget.attrs.pop("autofocus", None)
+        self.fields["new_password1"].label = "Nouveau mot de passe"
+        self.fields["new_password1"].help_text = "Au moins 8 caractères, avec des lettres. N'y mets pas ton nom."
+        self.fields["new_password2"].label = "Confirmer le nouveau mot de passe"
+        self.fields["new_password2"].help_text = ""
+
+    def clean_old_password(self):
+        return self.check_current_password(self.user, self.cleaned_data["old_password"])
+
+
+class NotificationForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ["notify_reminders", "notify_payments", "notify_activity"]
 
 
 class PortraitForm(forms.ModelForm):

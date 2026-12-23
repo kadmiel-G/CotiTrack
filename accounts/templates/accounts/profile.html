@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Mon profil{% endblock %}
+{% block content %}
+<section class="profile-top">
+    {% user_face user %}
+    <div>
+        <h1>{{ user.display_name }}</h1>
+        <p>Identifiant : <strong>{{ user.username }}</strong></p>
+        <p>Membre depuis {{ user.date_joined|date:"F Y" }}</p>
+        <a class="btn btn-white" href="{% url 'portrait' %}">{% if user.portrait %}Changer de visage{% else %}Choisir mon visage{% endif %}</a>
+    </div>
+</section>
+<div class="stats">
+    <div class="stat"><div class="label">Tontines en cours</div><div class="value">{{ active_count }}</div></div>
+    <div class="stat"><div class="label">Tontines créées</div><div class="value">{{ organized_count }}</div></div>
+    <div class="stat"><div class="label">Paiements confirmés</div><div class="value">{{ confirmed_count }}</div></div>
+    <div class="stat"><div class="label">Payés à temps</div><div class="value">{% if confirmed_count %}{{ on_time_count }} sur {{ confirmed_count }}{% else %}Aucun{% endif %}</div></div>
+</div>
+<p class="small muted">Les autres membres ne voient pas ces chiffres.</p>
+<section class="card form-narrow">
+    <div class="card-header"><h2>Mon nom</h2></div>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% include "tontines/_field.html" with field=form.first_name %}
+        <button class="btn" type="submit">Enregistrer</button>
+    </form>
+</section>
+{% endblock %}

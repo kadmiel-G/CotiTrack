@@ -1,9 +1,13 @@
+{% load coti %}
 {% if logs %}
 <ul class="timeline">
     {% for log in logs %}
     <li>
-        <div>{{ log.message }}</div>
-        <div class="when">{{ log.created_at|date:"j M Y à H:i" }}, par {{ log.actor.display_name }}</div>
+        {% user_face log.actor %}
+        <div>
+            <div>{{ log.message }}</div>
+            <div class="when">{{ log.created_at|date:"j M Y à H:i" }}, par {{ log.actor.display_name }}</div>
+        </div>
     </li>
     {% endfor %}
 </ul>

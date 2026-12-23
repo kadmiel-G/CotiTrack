@@ -348,3 +348,62 @@ class AdminPasswordLinkTests(TestCase):
         member.save()
         self.client.logout()
         self.assertContains(self.client.get(link, follow=True), "Lien expiré")
+
+
+class MenuTests(TestCase):
+    """Menu, profil, paramètres et aide."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("rosine", password="TestPassword123!")
+        self.client.force_login(self.user)
+
+    def post_settings(self, action, **data):
+        return self.client.post("/parametres/", {"action": action, **data})
+
+    def test_logout_only_lives_in_the_menu(self):
+        page = self.client.get("/tableau-de-bord/").content.decode()
+        self.assertEqual(page.count("Se déconnecter"), 1)
+        self.assertGreater(page.index("Se déconnecter"), page.index('id="menu"'))
+        for url in ("/profil/", "/portrait/", "/parametres/", "/abonnement/", "/aide/"):
+            self.assertIn(f'href="{url}"', page)
+            self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertNotIn("Espace entreprise", page)
+        self.assertNotIn("Administration", page)
+
+    def test_pages_need_a_login(self):
+        self.client.logout()
+        for url in ("/profil/", "/parametres/", "/aide/"):
+            self.assertRedirects(self.client.get(url), f"/connexion/?next={url}")
+
+    def test_name_changes_but_not_the_login(self):
+        self.client.post("/profil/", {"first_name": "  Maman   Rosine ", "username": "autre"})
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.display_name, "Maman Rosine")
+        self.assertEqual(self.user.username, "rosine")
+        self.assertContains(self.client.post("/profil/", {"first_name": "!!"}), "au moins une lettre")
+
+    def test_email_needs_the_password_and_must_be_free(self):
+        User.objects.create_user("autre", email="pris@example.com")
+        wrong = {"email-email": "moi@example.com", "email-password": "faux"}
+        self.assertContains(self.post_settings("email", **wrong), "Mot de passe incorrect")
+        taken = {"email-email": "PRIS@example.com", "email-password": "TestPassword123!"}
+        self.assertContains(self.post_settings("email", **taken), "utilise déjà cette adresse")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "")
+        self.post_settings("email", **{"email-email": "Moi@example.com", "email-password": "TestPassword123!"})
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "moi@example.com")
+
+    def test_password_change_keeps_this_device_only(self):
+        other = self.client_class()
+        other.force_login(self.user)
+        new = {"new_password1": "MangueBleue2026", "new_password2": "MangueBleue2026"}
+        self.assertContains(self.post_settings("password", old_password="faux", **new), "Mot de passe incorrect")
+        self.assertRedirects(self.post_settings("password", old_password="TestPassword123!", **new), "/parametres/")
+        self.assertEqual(self.client.get("/parametres/").status_code, 200)
+        self.assertEqual(other.get("/parametres/").status_code, 302)
+
+    def test_password_guesses_are_limited(self):
+        for _ in range(throttle.LIMIT_PAIR + 1):
+            page = self.post_settings("password", old_password="faux", new_password1="x", new_password2="x")
+        self.assertContains(page, throttle.TOO_MANY, html=True)

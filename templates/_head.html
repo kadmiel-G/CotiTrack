@@ -3,9 +3,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#021342">
     <script>
+        /* Affichage choisi dans Paramètres, gardé sur cet appareil. */
+        var ctPrefs = {}, ctDark = matchMedia("(prefers-color-scheme: dark)");
+        try { ctPrefs = JSON.parse(localStorage.getItem("ct-prefs")) || {}; } catch (e) {}
+        function ctApply() {
+            var root = document.documentElement;
+            ["size", "motion"].forEach(function (name) {
+                if (ctPrefs[name]) { root.dataset[name] = ctPrefs[name]; } else { delete root.dataset[name]; }
+            });
+            root.dataset.theme = ctPrefs.theme === "dark" || (ctPrefs.theme === "auto" && ctDark.matches) ? "dark" : "light";
+        }
+        ctApply();
+        if (ctDark.addEventListener) { ctDark.addEventListener("change", ctApply); }
         /* Animation d'ouverture : seulement à l'entrée dans l'app (une fois par session). */
         try {
-            if (!sessionStorage.getItem("ct-splash") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            if (!sessionStorage.getItem("ct-splash") && document.documentElement.dataset.motion !== "reduce" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
                 document.documentElement.classList.add("ct-splash");
                 sessionStorage.setItem("ct-splash", "1");
             }

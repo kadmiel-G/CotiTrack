@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Aide{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Aide</h1></div></div>
+<section class="card form-narrow faq">
+    <details>
+        <summary>Comment rejoindre une tontine ?</summary>
+        <p>Demande le code ou le lien à l'organisateur, puis ouvre <a href="{% url 'tontine_join' %}">Rejoindre</a>. C'est possible tant que la tontine n'a pas commencé.</p>
+    </details>
+    <details>
+        <summary>Comment dire que j'ai payé ?</summary>
+        <p>Ouvre le tour en cours et déclare ton paiement. Il compte dès qu'un collecteur ou l'organisateur le confirme.</p>
+    </details>
+    <details>
+        <summary>Je me suis trompé de montant, que faire ?</summary>
+        <p>Tant que ta déclaration n'est pas confirmée, tu peux l'annuler dans la page du tour. Après, demande à l'organisateur.</p>
+    </details>
+    <details>
+        <summary>Est-ce que CotiTrack garde l'argent ?</summary>
+        <p>Non. L'argent reste entre les membres. CotiTrack garde seulement la trace des cotisations.</p>
+    </details>
+    <details>
+        <summary>Et si j'oublie mon mot de passe ?</summary>
+        <p>Utilise ton code de secours. Tu peux en créer un dans <a href="{% url 'settings' %}">Paramètres</a>.</p>
+    </details>
+</section>
+{% if support_whatsapp %}
+<a class="btn" href="https://wa.me/{{ support_whatsapp }}?text={{ help_text|urlencode }}" target="_blank" rel="noopener">Écrire à l'aide sur WhatsApp</a>
+{% endif %}
+{% endblock %}

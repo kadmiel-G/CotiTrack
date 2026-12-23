@@ -4,6 +4,7 @@ from django import template
 from django.templatetags.static import static
 from django.utils.html import format_html
 
+from accounts.models import User
 from tontines.models import Tontine
 from tontines.money import format_money
 
@@ -39,6 +40,21 @@ def _initials(name):
 @register.filter
 def initials(user):
     return _initials(user.display_name)
+
+
+@register.simple_tag
+def unread_notifications(user):
+    from tontines.notifications import unread_count
+
+    return unread_count(user)
+
+
+@register.simple_tag
+def has_business(user):
+    """Le menu ne propose l'espace entreprise qu'à qui gère un groupe de travail."""
+    from tontines.business import business_tontines
+
+    return business_tontines(user).exists()
 
 
 # --- Visages et ruche --------------------------------------------------------
@@ -138,4 +154,25 @@ def hive(participations, status=None, beneficiary=None, currency=""):
         "status": status, "beneficiary": beneficiary, "currency": currency,
         "present": [s for s in ("paid", "pending", "partial", "unpaid", "late") if s in states.values()],
         "labels": HIVE_LABELS,
+    }
+
+
+@register.inclusion_tag("tontines/_hive.html")
+def example_hive():
+    """Une ruche d'exemple pour la page d'accueil. Aucun vrai membre."""
+    people = [
+        ("Grâce", "tresses", "paid"), ("Awa", "foulard", "paid"), ("Mariam", "voile", "paid"),
+        ("Fatou", "afro", "pending"), ("Yao", "barbe", "paid"), ("Sènami", "lunettes", "unpaid"),
+    ]
+    cells = [
+        {
+            "user": User(username=name, portrait=portrait), "state": state,
+            "label": HIVE_LABELS[state], "receives": name == "Awa", "x": str(x), "y": str(y),
+        }
+        for (name, portrait, state), (x, y) in zip(people, _FLOWER[6])
+    ]
+    return {
+        "cells": cells, "count": 6, "flower": True, "extra": 0, "rows": 3, "center_row": 1,
+        "status": {"collected": 40000, "expected": 60000}, "currency": "XOF",
+        "present": ["paid", "pending", "unpaid"],
     }

@@ -15,6 +15,22 @@
     </div>
 </section>
 
+<section class="show">
+    <div>
+        <h2>Fini les « qui a payé ? »</h2>
+        <p>Chaque membre a sa place dans la ruche. Sa case devient bleue quand son paiement est confirmé, et tout le groupe le voit.</p>
+    </div>
+    <figure>{% example_hive %}<figcaption class="small muted">Exemple avec 6 membres</figcaption></figure>
+</section>
+
+<h2 class="section-title">Avec qui tu cotises ?</h2>
+<ul class="for-who">
+    {% group_types as types %}
+    {% for type in types %}
+    <li><span class="faces-stack" aria-hidden="true">{% for portrait in type.faces %}{% face portrait %}{% endfor %}</span>{{ type.label }}</li>
+    {% endfor %}
+</ul>
+
 <h2 class="section-title">Comment ça marche</h2>
 <ol class="steps">
     <li><span class="step-n">1</span><h3>Fixe l'ordre de passage</h3><p>Invite les membres avec un code, puis choisis l'ordre ou tire-le au sort. Les échéances se calculent seules.</p></li>
