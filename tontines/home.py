@@ -9,6 +9,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from . import services
+from .business import business_tontines
 from .models import Contribution, Participation, Round, Tontine
 
 CARDS = 6
@@ -25,7 +26,7 @@ def _next_payout(user, today):
             tontine__status=Tontine.Status.ACTIVE,
             due_date__gte=today,
         )
-        .select_related("tontine")
+        .select_related("tontine", "beneficiary")
         .order_by("due_date", "pk")
         .first()
     )
@@ -85,4 +86,5 @@ def home_data(user):
             "faces": [p.user for p in members[:FACES]],
         })
     data["cards"] = cards
+    data["has_business"] = business_tontines(user).exists()
     return data

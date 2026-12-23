@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Espace entreprise{% endblock %}
+{% block content %}
+<section class="biz-head">
+    <h1>Espace entreprise</h1>
+    {% for total in totals %}
+    <div class="biz-currency">
+        <p>Collecté sur les tours en cours</p>
+        <p class="biz-total num">{{ total.collected|money:total.currency }}</p>
+        <div class="progress" role="progressbar" aria-label="Montant collecté" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ total.collected|percent:total.expected }}"><span style="width:{{ total.collected|percent:total.expected }}%"></span></div>
+        <p>sur {{ total.expected|money:total.currency }}. {% if total.missing %}{{ total.missing }} paiement{{ total.missing|pluralize }} manquant{{ total.missing|pluralize }}{% if total.late %}, {{ total.late }} équipe{{ total.late|pluralize }} en retard{% endif %}.{% else %}Aucun paiement manquant.{% endif %}</p>
+    </div>
+    {% empty %}
+    <p>{% if teams %}Lance une équipe pour voir ici les montants collectés.{% else %}Une tontine par équipe, et tous les paiements au même endroit.{% endif %}</p>
+    {% endfor %}
+</section>
+
+{% if teams %}
+<section class="card">
+    <div class="card-header"><h2>Équipes <span class="muted">{{ teams|length }}</span></h2></div>
+    <ul class="list tontines">
+        {% for team in teams %}
+        <li>
+            <span class="faces-stack">{% for member in team.faces %}{% user_face member %}{% endfor %}</span>
+            <div class="grow">
+                <a href="{% url 'tontine_detail' team.tontine.pk %}">{{ team.tontine.name }}</a>
+                {% if team.status and team.tontine.status == "ACTIVE" %}
+                <div class="meta">{{ team.status.confirmed|length }} sur {{ team.members_count }} ont payé, tour {{ team.round.number }}</div>
+                <div class="pot num"><strong>{{ team.status.collected|money:team.tontine.currency }}</strong> sur {{ team.status.expected|money:team.tontine.currency }}</div>
+                {% else %}<div class="meta">{{ team.members_count }} membre{{ team.members_count|pluralize }}</div>{% endif %}
+            </div>
+            {% if team.tontine.status != "ACTIVE" %}{% include "tontines/_status_badge.html" with tontine=team.tontine %}
+            {% elif team.missing %}<div class="actions">{% if team.status.is_late %}<span class="badge badge-danger">En retard</span>{% endif %}<a class="btn btn-secondary btn-sm" href="{% url 'round_detail' team.round.pk %}#relancer" aria-label="Relancer {{ team.tontine.name }}">Relancer</a></div>
+            {% elif team.status.pending %}<a class="btn btn-sm" href="{% url 'round_detail' team.round.pk %}">À confirmer</a>
+            {% else %}<span class="badge badge-success">Complet</span>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+<a class="btn" href="{% url 'tontine_create' %}?groupe=TRAVAIL">Ajouter une équipe</a>
+<p class="small muted" style="margin-top:14px">Tu vois ici les tontines « Au travail » que tu organises ou que tu collectes. Pour en déplacer une ici, change son type de groupe dans « Modifier ».</p>
+{% endblock %}

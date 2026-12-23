@@ -18,7 +18,7 @@
 </div>
 
 {% if round.status == "CLOTURE" %}
-    {% if round.received_at %}<div class="notice notice-success">{{ round.beneficiary.user.display_name }} a confirmé avoir reçu la cagnotte le {{ round.received_at|date:"j F Y" }}.</div>
+    {% if round.received_at %}<div class="notice notice-success">{{ round.beneficiary.user.display_name }} a confirmé avoir reçu la cagnotte le {{ round.received_at|date:"j F Y" }}.{% if is_beneficiary %} <a href="{% url 'round_share' round.pk %}">Partager la nouvelle</a>{% endif %}</div>
     {% elif is_beneficiary %}
     <section class="card">
         <div class="card-header"><h2>As-tu reçu la cagnotte ?</h2></div>
@@ -60,6 +60,22 @@
     </table>
     </div>
 </section>
+
+{% if reminders %}
+<section class="card" id="relancer">
+    <div class="card-header"><h2>Relancer</h2>{% if reminders.group %}<a class="btn btn-success btn-sm" target="_blank" rel="noopener" href="{{ reminders.group }}">Écrire au groupe</a>{% endif %}</div>
+    <p class="muted">WhatsApp s'ouvre avec un message prêt. Tu choisis à qui l'envoyer et tu peux le modifier. Le message au groupe ne cite aucun nom.</p>
+    <ul class="list">
+        {% for item in reminders.members %}
+        <li>
+            {% user_face item.user %}
+            <div class="grow"><strong>{{ item.user.display_name }}</strong><div class="meta">Reste {{ item.remaining|money:tontine.currency }}</div></div>
+            {% if item.url %}<a class="btn btn-secondary btn-sm" target="_blank" rel="noopener" href="{{ item.url }}" aria-label="Relancer {{ item.user.display_name }} sur WhatsApp">Relancer</a>{% else %}<span class="small muted">Sans compte, à appeler</span>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
 
 <div class="grid grid-2">
 {% if my_row and my_row.state == "paid" and round.status == "OUVERT" and not form %}

@@ -4,6 +4,7 @@ from django import template
 from django.templatetags.static import static
 from django.utils.html import format_html
 
+from tontines.models import Tontine
 from tontines.money import format_money
 
 register = template.Library()
@@ -35,6 +36,11 @@ def _initials(name):
     return (parts[0][0] + parts[1][0]).upper()
 
 
+@register.filter
+def initials(user):
+    return _initials(user.display_name)
+
+
 # --- Visages et ruche --------------------------------------------------------
 
 @register.simple_tag
@@ -58,6 +64,19 @@ def initials_face(user):
 def user_face(user):
     """Le visage choisi par la personne, sinon ses initiales."""
     return face(user.portrait) if user.portrait else initials_face(user)
+
+
+@register.simple_tag
+def group_types():
+    """Types de groupe avec deux visages pour les illustrer."""
+    faces = {
+        "AMIS": ("tresses", "afro"), "MARCHE": ("foulard", "carre"),
+        "FAMILLE": ("voile", "kufi"), "TRAVAIL": ("lunettes", "barbe"),
+    }
+    return [
+        {"value": value, "label": label, "faces": faces[value]}
+        for value, label in Tontine.GroupType.choices
+    ]
 
 
 HIVE_LABELS = {

@@ -13,8 +13,9 @@ from django.views.decorators.http import require_POST
 
 from accounts import recovery
 
-from . import services
-from .forms import AddGuestForm, AddMemberForm, ContributionForm, JoinForm, RejectForm, ReplaceMemberForm, TontineForm
+from . import reminders, services
+from .forms import AddGuestForm, AddMemberForm, ContributionForm, GoalForm, JoinForm, RejectForm, ReplaceMemberForm, TontineForm
+from .business import business_data
 from .home import home_data
 from .models import Contribution, Participation, Round, Tontine
 
@@ -83,6 +84,12 @@ def dashboard(request):
 
 
 @login_required
+def business(request):
+    """Vue d'ensemble des groupes « Au travail » que je gère ou collecte."""
+    return render(request, "tontines/business.html", business_data(request.user))
+
+
+@login_required
 def tontine_list(request):
     tontines = services.visible_tontines(request.user)
     return render(request, "tontines/tontine_list.html", {"tontines": tontines})
@@ -94,7 +101,7 @@ def tontine_list(request):
 
 @login_required
 def tontine_create(request):
-    form = TontineForm(request.POST or None)
+    form = TontineForm(request.POST or None, initial={"group_type": request.GET.get("groupe", "")})
     if request.method == "POST" and form.is_valid():
         try:
             tontine = services.create_tontine(request.user, **form.cleaned_data)
@@ -135,6 +142,7 @@ def tontine_detail(request, pk):
     ).select_related("user")
     rounds = list(tontine.rounds.select_related("beneficiary__user").order_by("number"))
     current = services.current_round(tontine)
+    mine = services.get_participation(tontine, user)
     context = {
         "tontine": tontine,
         "participations": participations,
@@ -143,7 +151,8 @@ def tontine_detail(request, pk):
         "current_status": services.round_status(current) if current else None,
         "can_manage": services.can_manage(tontine, user),
         "can_collect": services.can_collect(tontine, user),
-        "my_participation": services.get_participation(tontine, user),
+        "my_participation": mine,
+        "goal_form": GoalForm(instance=mine) if mine and mine.can_set_goal else None,
         "activation_problems": services.activation_problems(tontine) if tontine.is_draft else [],
         "add_member_form": AddMemberForm(),
         "add_guest_form": AddGuestForm(),
@@ -173,6 +182,22 @@ def tontine_join(request):
         messages.success(request, f"Bienvenue dans « {tontine.name} » !")
         return redirect("tontine_detail", pk=tontine.pk)
     return render(request, "tontines/join.html", {"form": form, "invited": invited})
+
+
+@login_required
+@require_POST
+@handle_validation
+def goal_update(request, pk):
+    """Le membre note ce qu'il veut faire de sa cagnotte."""
+    mine = services.get_participation(get_visible_tontine(request.user, pk), request.user)
+    if mine is None:
+        raise PermissionDenied
+    form = GoalForm(request.POST, instance=mine)
+    if not form.is_valid():
+        raise ValidationError(form.errors["goal"])
+    form.save()
+    messages.success(request, "Ton projet est enregistré." if mine.goal else "Ton projet est effacé.")
+    return redirect("tontine_detail", pk=pk)
 
 
 @login_required
@@ -402,6 +427,9 @@ def round_detail(request, pk):
         "can_collect": services.can_collect(tontine, request.user),
         "form": _contribution_form(round_obj, request.user, status=status) if can_record else None,
         "reject_form": RejectForm(),
+        "reminders": reminders.for_round(
+            round_obj, status, request.user, request.build_absolute_uri(reverse("round_detail", args=[pk]))
+        ) if can_record and services.can_collect(tontine, request.user) else None,
         "rejected": round_obj.contributions.filter(
             status__in=[Contribution.Status.REJECTED, Contribution.Status.CANCELLED]
         ).select_related("participation__user", "reviewed_by"),
@@ -488,7 +516,21 @@ def round_receive(request, pk):
     round_obj = get_visible_round(request.user, pk)
     services.confirm_receipt(round_obj, request.user)
     messages.success(request, "Merci ! La réception de la cagnotte est inscrite au journal.")
-    return safe_next(request) or redirect("round_detail", pk=pk)
+    return redirect("round_share", pk=pk)
+
+
+@login_required
+def round_share(request, pk):
+    """Image « C'est mon tour ! » à partager, une fois la cagnotte reçue."""
+    round_obj = get_visible_round(request.user, pk)
+    if round_obj.beneficiary.user_id != request.user.pk or not round_obj.received_at:
+        raise Http404
+    return render(request, "tontines/round_share.html", {
+        "round": round_obj,
+        "tontine": round_obj.tontine,
+        "collected": services.round_status(round_obj)["collected"],
+        "home_url": request.build_absolute_uri(reverse("home")),
+    })
 
 
 @login_required

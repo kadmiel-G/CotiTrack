@@ -565,3 +565,31 @@ a.avatar:hover { background: var(--indigo); color: #fff; }
 .hive-legend .is-star { --edge: #f5b82e; }
 .receives { display: flex; align-items: center; gap: 12px; }
 .receives .face { --w: 40px; }
+
+/* --- Type de groupe, projet, relances ---------------------------------------- */
+.faces legend { padding: 0; margin-bottom: 10px; font-weight: 700; }
+.faces-pairs { grid-template-columns: repeat(2, 1fr); }
+.faces-pairs .face-option .face { --w: 58px; }
+.faces-pairs .faces-stack .face + .face { margin-left: -12px; }
+.card[id] { scroll-margin-top: 76px; }
+.card-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 18px; }
+.goal-link { display: inline-block; margin-top: 10px; font-weight: 700; font-size: .95rem; }
+.goal-form .field { margin-bottom: 12px; }
+@media (min-width: 760px) { .goal-form { display: flex; align-items: flex-end; gap: 12px; } .goal-form .field { flex: 1; } }
+
+/* --- « C'est mon tour ! » ------------------------------------------------------ */
+.share { max-width: 420px; margin: 0 auto; }
+.share canvas { display: block; width: 100%; height: auto; border-radius: 28px; background: #f5b82e; margin-bottom: 20px; }
+.share .actions { display: grid; gap: 10px; }
+.share .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
+.share .check input { width: 22px; height: 22px; flex: none; }
+.share h1 { margin-bottom: 4px; }
+
+/* --- Espace entreprise --------------------------------------------------------- */
+.biz-head { background: var(--indigo) url("../img/pagne.svg"); color: #fff; border-radius: 28px; padding: 24px; margin-bottom: 20px; }
+.biz-head h1 { color: #fff; margin-bottom: 14px; }
+.biz-head p { margin: 0; }
+.biz-total { font: 800 2.3rem/1.1 var(--font-display); letter-spacing: -.035em; }
+.biz-head .progress { background: rgb(255 255 255 / .28); border: 0; margin: 12px 0; }
+.biz-head .progress span { background: #f5b82e; }
+.biz-head .biz-currency + .biz-currency { margin-top: 22px; }

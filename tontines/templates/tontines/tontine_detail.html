@@ -8,7 +8,7 @@
         <h1>{{ tontine.name }} {% include "tontines/_status_badge.html" %}</h1>
         <p>
             <strong class="num">{{ tontine.contribution_amount|money:tontine.currency }}</strong> par membre, {{ tontine.get_frequency_display|lower }}{% if tontine.frequency == "PERSONNALISEE" %} (tous les {{ tontine.interval_days }} jours){% endif %}.
-            {% if tontine.start_date %}Premier tour le {{ tontine.start_date|date:"j F Y" }}. {% endif %}Organisée par {{ tontine.created_by.display_name }}.
+            {% if tontine.group_type %}{{ tontine.get_group_type_display }}. {% endif %}{% if tontine.start_date %}Premier tour le {{ tontine.start_date|date:"j F Y" }}. {% endif %}Organisée par {{ tontine.created_by.display_name }}.
         </p>
         {% if tontine.description %}<p style="margin-top:8px">{{ tontine.description|linebreaksbr }}</p>{% endif %}
     </div>
@@ -74,8 +74,21 @@
                 {{ current_status.confirmed|length }} payé{{ current_status.confirmed|length|pluralize }}, {{ current_status.pending|length }} en attente, {% if current_status.partial %}{{ current_status.partial|length }} incomplet{{ current_status.partial|length|pluralize }}, {% endif %}{{ current_status.unpaid|length }} sans cotisation.
             </p>
             <a class="btn" href="{% url 'round_detail' current_round.pk %}">{% if can_collect %}Gérer les cotisations{% else %}Déclarer mon paiement{% endif %}</a>
+            {% if can_collect and tontine.status == "ACTIVE" and current_status.missing %}<a class="btn btn-secondary" href="{% url 'round_detail' current_round.pk %}#relancer">Relancer</a>{% endif %}
         </div>
     </div>
+</section>
+{% endif %}
+
+{% if goal_form %}
+<section class="card" id="projet">
+    <div class="card-header"><h2>Mon projet</h2></div>
+    <form class="goal-form" method="post" action="{% url 'goal_update' tontine.pk %}">
+        {% csrf_token %}
+        {% include "tontines/_field.html" with field=goal_form.goal %}
+        <button class="btn">Enregistrer</button>
+    </form>
+    <p class="small muted">Toi seul le vois. Il s'affiche sur ton accueil avec le nombre de jours avant ta cagnotte.</p>
 </section>
 {% endif %}
 
