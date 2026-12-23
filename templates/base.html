@@ -10,7 +10,7 @@
     <a class="skip" href="#contenu">Aller au contenu</a>
     <header class="topbar">
         <div class="topbar-inner">
-            <a class="brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'home' %}{% endif %}">{% include "_brand.html" %}</a>
+            <a class="brand" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'discover' %}{% endif %}">{% include "_brand.html" %}</a>
             {% if user.is_authenticated %}
                 {% with name=request.resolver_match.url_name %}
                 <nav class="nav nav-main" aria-label="Navigation principale">

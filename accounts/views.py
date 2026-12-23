@@ -35,6 +35,12 @@ def remember_device(request):
 
 
 def home(request):
+    """L'entrée de l'application : mon espace si je suis connecté, sinon l'inscription."""
+    return redirect("dashboard" if request.user.is_authenticated else "signup")
+
+
+def discover(request):
+    """La page de présentation, pour qui veut découvrir CotiTrack avant de s'inscrire."""
     if request.user.is_authenticated:
         return redirect("dashboard")
     return render(request, "accounts/home.html")

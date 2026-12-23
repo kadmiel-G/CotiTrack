@@ -24,5 +24,5 @@
     </div>
     <button class="btn btn-block" type="submit">Créer mon compte{% if invited %} et rejoindre{% endif %}</button>
 </form>
-<p class="form-note">Déjà inscrit ? <a href="{% url 'login' %}">Se connecter</a></p>
+<p class="form-note">Déjà inscrit ? <a href="{% url 'login' %}">Se connecter</a><br><a href="{% url 'discover' %}">Découvrir CotiTrack</a></p>
 {% endblock %}

@@ -15,6 +15,17 @@
         }
         ctApply();
         if (ctDark.addEventListener) { ctDark.addEventListener("change", ctApply); }
+        /* À l'ouverture, on entre par l'accueil : un raccourci ou un onglet resté sur
+           l'abonnement (ou une connexion qui y ramène) ne doit pas y renvoyer. */
+        try {
+            if (!sessionStorage.getItem("ct-open")) {
+                sessionStorage.setItem("ct-open", "1");
+                var ctNext = location.pathname === "/connexion/" ? new URLSearchParams(location.search).get("next") || "" : "";
+                if (!document.referrer && /^\/abonnement\/(formules\/)?$/.test(ctNext || location.pathname + location.search)) {
+                    location.replace("/");
+                }
+            }
+        } catch (e) {}
         /* Animation d'ouverture : seulement à l'entrée dans l'app (une fois par session). */
         try {
             if (!sessionStorage.getItem("ct-splash") && document.documentElement.dataset.motion !== "reduce" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -29,6 +40,7 @@
     <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static 'img/brand/og-image.png' %}">
     <link rel="icon" href="{% static 'img/brand/favicon.ico' %}" sizes="any">
     <link rel="icon" href="{% static 'img/brand/favicon-32.png' %}" type="image/png" sizes="32x32">
+    <link rel="manifest" href="{% static 'app.webmanifest' %}">
     <link rel="apple-touch-icon" href="{% static 'img/brand/apple-touch-icon.png' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -605,7 +605,7 @@ def round_share(request, pk):
         "round": round_obj,
         "tontine": round_obj.tontine,
         "collected": services.round_status(round_obj)["collected"],
-        "home_url": request.build_absolute_uri(reverse("home")),
+        "home_url": request.build_absolute_uri(reverse("discover")),
         "face_layers": faces.layers(parts) if parts else [],
     })
 
