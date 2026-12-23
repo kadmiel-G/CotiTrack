@@ -1,0 +1,12 @@
+{% extends "auth_base.html" %}
+{% block title %}Ton code de secours{% endblock %}
+{% block form %}
+{% for message in messages %}<p class="notice notice-success" role="status">{{ message }}</p>{% endfor %}
+<h1>Garde ce code</h1>
+<p class="subtitle">Si tu oublies ton mot de passe, il te permet de retrouver ton compte. Il ne sera plus affiché.</p>
+<p style="text-align:center"><span class="code" style="font-size:1.25rem;letter-spacing:.06em;white-space:nowrap">{{ code }}</span></p>
+<p class="form-note">Ton nom d'utilisateur : <strong>{{ account.username }}</strong></p>
+<p style="margin-top:12px"><button type="button" class="btn btn-block btn-secondary" data-copy="CotiTrack, nom : {{ account.username }}, code de secours : {{ code }}">Copier</button></p>
+<p class="form-note">Écris-le sur papier ou fais une capture d'écran. Ne l'envoie à personne, même à l'organisateur : avec ce code, on peut entrer dans ton compte.</p>
+<p style="margin-top:16px"><a class="btn btn-block" href="{{ target }}">C'est noté, continuer</a></p>
+{% endblock %}

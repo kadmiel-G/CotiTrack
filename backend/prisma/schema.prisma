@@ -146,6 +146,14 @@ model django_session {
 }
 
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model accounts_loginattempt {
+  key        String   @id @db.VarChar(64)
+  count      Int
+  started_at DateTime @db.Timestamptz(6)
+
+  @@index([started_at], map: "accounts_loginattempt_started_at_idx")
+}
+
 model tontines_participation {
   id                    BigInt                  @id @default(autoincrement())
   role                  String                  @db.VarChar(12)
@@ -154,6 +162,8 @@ model tontines_participation {
   tontine_id            BigInt
   user_id               BigInt
   position              Int?
+  first_round           Int?
+  last_round            Int?
   tontines_contribution tontines_contribution[]
   tontines_tontine      tontines_tontine        @relation(fields: [tontine_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_participati_tontine_id_7199e5c6_fk_tontines_")
   accounts_user         accounts_user           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_participation_user_id_3a2e6c0f_fk_accounts_user_id")

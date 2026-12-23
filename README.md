@@ -44,10 +44,21 @@ toute modification d'un côté doit être reportée de l'autre.
 6. **Clôturer le tour** quand la cagnotte est remise : le montant remis et les impayés
    sont inscrits au journal. Les tours se clôturent dans l'ordre, et le bénéficiaire
    confirme avoir reçu la cagnotte. Le dernier tour clôturé termine la tontine.
+   **Remplacer un membre** après le lancement : la nouvelle personne prend sa place et
+   cotise à partir du premier tour non payé. Impossible pour quelqu'un qui a déjà eu
+   la cagnotte, ou dont le tour en cours est payé en partie.
 7. **Archiver** une tontine terminée, ou un brouillon créé par erreur.
 
 Chaque action est inscrite au **journal d'audit**, en lecture seule pour tout le
-monde, administrateurs compris.
+monde, administrateurs compris. Dans l'administration Django, les tontines, tours et
+cotisations se consultent sans se modifier : les corrections passent par le site.
+
+### Accès au compte
+
+- **Code de secours** : affiché une seule fois (à l'inscription sans e-mail, ou depuis
+  le tableau de bord), il permet de choisir un nouveau mot de passe sans e-mail.
+- **Essais limités** : 8 par personne et par réseau, 30 par compte et 100 par réseau,
+  toutes les 15 minutes, en commun entre le site et l'API.
 
 ### Rôles
 

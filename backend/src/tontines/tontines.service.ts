@@ -21,6 +21,7 @@ import {
   ParticipationStatus,
   paymentState,
   RoundStatus,
+  takesPartIn,
   TontineAccessInfo,
   TontineStatus,
 } from './access.js';
@@ -254,11 +255,12 @@ export class TontinesService {
         },
       },
     });
-    const members = await this.prisma.tontines_participation.findMany({
-      where: { tontine_id: tontine.id, status: ParticipationStatus.ACTIVE },
+    const participations = await this.prisma.tontines_participation.findMany({
+      where: { tontine_id: tontine.id },
       orderBy: [{ position: 'asc' }, { joined_at: 'asc' }],
       include: { accounts_user: userSummary },
     });
+    const members = participations.filter((p) => takesPartIn(p, round.number));
 
     const due = tontine.contribution_amount ?? new Prisma.Decimal(0);
     let collected = new Prisma.Decimal(0);
@@ -424,11 +426,9 @@ export class TontinesService {
       if (
         !participation ||
         participation.tontine_id !== tontine.id ||
-        participation.status !== ParticipationStatus.ACTIVE
+        !takesPartIn(participation, round.number)
       ) {
-        throw new BadRequestException(
-          'Ce membre ne fait pas partie de la tontine.',
-        );
+        throw new BadRequestException('Ce membre ne participe pas à ce tour.');
       }
       if (!collector && participation.user_id !== user.id) {
         throw new ForbiddenException(

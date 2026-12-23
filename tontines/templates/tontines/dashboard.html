@@ -20,6 +20,7 @@
     <div class="stat"><div class="label">Cotisé et confirmé</div><div class="value num">{{ total_paid|money }}</div></div>
 </div>
 
+{% include "accounts/_recovery_notice.html" %}
 {% for round in to_acknowledge %}
 <section class="card">
     <div class="card-header"><h2>As-tu reçu ta cagnotte ?</h2></div>

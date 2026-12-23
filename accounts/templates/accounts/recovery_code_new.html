@@ -1,0 +1,16 @@
+{% extends "auth_base.html" %}
+{% block title %}Code de secours{% endblock %}
+{% block form %}
+<h1>Code de secours</h1>
+<p class="subtitle">Il te permet de retrouver ton compte si tu oublies ton mot de passe.{% if has_code %} Tu en as déjà un : en créer un nouveau annule l'ancien.{% endif %}</p>
+<form method="post">
+    {% csrf_token %}
+    {% if error %}<p class="error-box" role="alert">{{ error }}</p>{% endif %}
+    <div class="field">
+        <label for="id_password">Ton mot de passe actuel</label>
+        <input type="password" id="id_password" name="password" autocomplete="current-password" required autofocus>
+    </div>
+    <button class="btn btn-block" type="submit">Créer mon code</button>
+</form>
+<p class="form-note"><a href="{% url 'dashboard' %}">Retour au tableau de bord</a></p>
+{% endblock %}

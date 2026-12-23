@@ -108,8 +108,12 @@
                     {% endif %}
                     {% if tontine.is_draft %}
                         <form class="inline" method="post" action="{% url 'member_remove' tontine.pk p.pk %}" onsubmit="return confirm('Retirer {{ p.user.display_name|escapejs }} ?');">{% csrf_token %}<button class="btn btn-sm btn-secondary" aria-label="Retirer {{ p.user.display_name }}">Retirer</button></form>
+                    {% elif tontine.status == "ACTIVE" or tontine.status == "SUSPENDUE" %}
+                        <a class="btn btn-sm btn-secondary" href="{% url 'member_replace' tontine.pk p.pk %}" aria-label="Remplacer {{ p.user.display_name }}">Remplacer</a>
                     {% endif %}
                 </div>
+                {% elif tontine.is_draft and p == my_participation and p.user_id != tontine.created_by_id %}
+                <form class="inline" method="post" action="{% url 'member_remove' tontine.pk p.pk %}" onsubmit="return confirm('Quitter ce groupe ?');">{% csrf_token %}<button class="btn btn-sm btn-secondary">Quitter le groupe</button></form>
                 {% endif %}
                 {% if can_manage and tontine.is_draft and participations|length > 1 %}
                 <div class="actions">
