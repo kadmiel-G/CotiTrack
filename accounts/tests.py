@@ -110,7 +110,7 @@ class LoginAndRecoveryTests(TestCase):
 
     def test_wrong_password_with_email(self):
         response = self.client.post("/connexion/", {"username": "kadi@exemple.test", "password": "mauvais"})
-        self.assertContains(response, "Identifiant ou mot de passe incorrect")
+        self.assertContains(response, "Nom ou mot de passe incorrect")
 
     def test_remember_me_keeps_session(self):
         self.login("kadi", remember=True)
@@ -205,6 +205,60 @@ class SignUpNameTests(TestCase):
         self.client.logout()
         self.signup("deux")
         self.assertEqual(User.objects.filter(email="").count(), 2)
+
+    def login(self, name, password):
+        self.client.logout()
+        return self.client.post("/connexion/", {"username": name, "password": password})
+
+    def assertLoggedInAs(self, user):
+        self.assertEqual(self.client.session.get("_auth_user_id"), str(user.pk))
+
+    def test_second_person_with_the_same_name_can_log_in(self):
+        first = User.objects.create_user("Maman_Rachidath", first_name="Maman Rachidath", password="Autre-2026!")
+        self.signup("Maman Rachidath")
+        second = User.objects.get(username="Maman_Rachidath_2")
+        self.login("maman rachidath ", "Soleil-2026!")
+        self.assertLoggedInAs(second)
+        self.login("Maman Rachidath", "Autre-2026!")
+        self.assertLoggedInAs(first)
+
+    def test_member_added_without_account_does_not_hide_the_real_one(self):
+        guest = User(username="Tata_Reine", first_name="Tata Reine")
+        guest.set_unusable_password()
+        guest.save()
+        self.signup("Tata Reine")
+        self.login("Tata Reine", "Soleil-2026!")
+        self.assertLoggedInAs(User.objects.get(username="Tata_Reine_2"))
+
+    def test_login_with_the_name_shown_in_the_app(self):
+        user = User.objects.create_user("rosine", password="Soleil-2026!")
+        self.client.force_login(user)
+        self.client.post("/profil/", {"first_name": "Maman Rosine"})
+        for name in ("maman rosine", "Maman  Rosine", "rosine"):
+            self.login(name, "Soleil-2026!")
+            self.assertLoggedInAs(user)
+        self.assertContains(self.login("Maman Rosine", "faux"), "incorrect")
+
+    def test_recovery_code_with_the_name_shown_in_the_app(self):
+        user = User.objects.create_user("rosine", first_name="Maman Rosine", password="Soleil-2026!")
+        code = recovery.create_code(user)
+        self.assertEqual(recovery.find_user("Maman Rosine", code), user)
+
+    def test_same_name_and_same_password_never_opens_someone_else(self):
+        first = User.objects.create_user("Maman_Awa", first_name="Maman Awa", password="Soleil-2026!")
+        self.signup("Maman Awa")
+        self.login("Maman Awa", "Soleil-2026!")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.login("Maman_Awa", "Soleil-2026!")
+        self.assertLoggedInAs(first)
+
+    def test_inactive_account_stays_closed(self):
+        User.objects.create_user("x1", first_name="Awa Sow", password="Soleil-2026!", is_active=False)
+        self.login("Awa Sow", "Soleil-2026!")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_login_page_can_show_the_password(self):
+        self.assertContains(self.client.get("/connexion/"), "data-show-passwords")
 
     def test_emoji_only_refused(self):
         self.assertContains(self.signup("\U0001f338"), "au moins une lettre")

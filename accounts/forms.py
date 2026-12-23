@@ -66,11 +66,11 @@ class SignUpForm(UserCreationForm):
 
 
 class LoginForm(AuthenticationForm):
-    """Connexion par nom d'utilisateur ou adresse e-mail."""
+    """Connexion par nom d'utilisateur, nom affiché ou adresse e-mail."""
 
     error_messages = {
         **AuthenticationForm.error_messages,
-        "invalid_login": "Identifiant ou mot de passe incorrect. Vérifie les deux, puis réessaie.",
+        "invalid_login": "Nom ou mot de passe incorrect. Affiche le mot de passe pour le vérifier, ou essaie avec ton e-mail.",
     }
 
     def get_invalid_login_error(self):

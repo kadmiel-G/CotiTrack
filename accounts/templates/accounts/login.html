@@ -14,18 +14,19 @@
     {% endif %}
     <input type="hidden" name="next" value="{{ next }}">
     <div class="field">
-        <label for="id_username">Nom d'utilisateur ou adresse e-mail</label>
+        <label for="id_username">Ton nom ou ton adresse e-mail</label>
         <input type="text" id="id_username" name="username" autocomplete="username" autocapitalize="none" value="{{ form.username.value|default:'' }}" required autofocus>
     </div>
     <div class="field">
         <label for="id_password">Mot de passe</label>
         <input type="password" id="id_password" name="password" autocomplete="current-password" required>
     </div>
+    <label class="check"><input type="checkbox" data-show-passwords> Afficher le mot de passe</label>
     <div class="form-row">
         <label class="check"><input type="checkbox" name="remember" value="1" {% if not form.is_bound or request.POST.remember %}checked{% endif %}> Rester connecté 48 h sur cet appareil</label>
         <a href="{% url 'password_reset' %}">Mot de passe oublié ?</a>
     </div>
     <button class="btn btn-block" type="submit">Se connecter</button>
 </form>
-<p class="form-note">Nom d'utilisateur oublié ? Connecte-toi avec ton adresse e-mail.<br>Pas encore de compte ? <a href="{% url 'signup' %}">Créer un compte</a></p>
+<p class="form-note">Ton nom ne passe pas ? Connecte-toi avec ton adresse e-mail.<br>Pas encore de compte ? <a href="{% url 'signup' %}">Créer un compte</a></p>
 {% endblock %}
