@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from accounts import recovery
+from accounts import faces, recovery
 
 from . import notifications, reminders, services
 from .forms import AddGuestForm, AddMemberForm, ContributionForm, GoalForm, JoinForm, RejectForm, ReplaceMemberForm, TontineForm
@@ -162,13 +162,17 @@ def tontine_detail(request, pk):
     ).select_related("user")
     rounds = list(tontine.rounds.select_related("beneficiary__user").order_by("number"))
     current = services.current_round(tontine)
+    status = services.round_status(current) if current else None
     mine = services.get_participation(tontine, user)
     context = {
         "tontine": tontine,
         "participations": participations,
         "rounds": rounds,
         "current_round": current,
-        "current_status": services.round_status(current) if current else None,
+        "current_status": status,
+        "my_state": next(
+            (r["state"] for r in status["rows"] if mine and r["participation"].pk == mine.pk), None
+        ) if status else None,
         "can_manage": services.can_manage(tontine, user),
         "can_collect": services.can_collect(tontine, user),
         "my_participation": mine,
@@ -428,7 +432,12 @@ def _contribution_form(round_obj, user, data=None, status=None):
 
 @login_required
 def round_detail(request, pk):
-    round_obj = get_visible_round(request.user, pk)
+    return _round_page(request, get_visible_round(request.user, pk))
+
+
+def _round_page(request, round_obj, form=None):
+    """La page d'un tour. `form` : une saisie refusée, à montrer telle quelle avec ses erreurs."""
+    pk = round_obj.pk
     tontine = round_obj.tontine
     status = services.round_status(round_obj)
     can_record = tontine.status == Tontine.Status.ACTIVE and round_obj.is_open
@@ -439,6 +448,10 @@ def round_detail(request, pk):
         "tontine": tontine,
         "status": status,
         "rows": rows,
+        "to_confirm": [
+            c for row in rows if row["participation"].user_id != request.user.pk
+            for c in row["contributions"] if c.status == Contribution.Status.PENDING
+        ] if can_record else [],
         "can_manage": services.can_manage(tontine, request.user),
         "my_row": next(
             (r for r in status["rows"] if r["participation"].user_id == request.user.pk), None
@@ -448,7 +461,7 @@ def round_detail(request, pk):
             status=Round.Status.OPEN, number__lt=round_obj.number
         ).first(),
         "can_collect": services.can_collect(tontine, request.user),
-        "form": _contribution_form(round_obj, request.user, status=status) if can_record else None,
+        "form": (form or _contribution_form(round_obj, request.user, status=status)) if can_record else None,
         "reject_form": RejectForm(),
         "reminders": reminders.for_round(
             round_obj, status, request.user, request.build_absolute_uri(reverse("round_detail", args=[pk]))
@@ -471,24 +484,32 @@ def contribution_add(request, pk):
     if form is None:
         raise PermissionDenied
     if not form.is_valid():
-        raise ValidationError([e for errors in form.errors.values() for e in errors])
+        return _round_page(request, round_obj, form)
     participation = get_object_or_404(
         Participation, pk=form.cleaned_data["participation"], tontine=round_obj.tontine
     )
-    contribution = services.record_contribution(
-        round_obj,
-        request.user,
-        participation,
-        amount=form.cleaned_data["amount"],
-        method=form.cleaned_data["method"],
-        paid_on=form.cleaned_data["paid_on"],
-        reference=form.cleaned_data["reference"],
-    )
+    try:
+        contribution = services.record_contribution(
+            round_obj,
+            request.user,
+            participation,
+            amount=form.cleaned_data["amount"],
+            method=form.cleaned_data["method"],
+            paid_on=form.cleaned_data["paid_on"],
+            reference=form.cleaned_data["reference"],
+        )
+    except ValidationError as exc:
+        # Une erreur de saisie s'affiche sous son champ, sans rien effacer.
+        if not hasattr(exc, "error_dict"):
+            raise
+        form.add_error(None, exc)
+        return _round_page(request, round_obj, form)
     if contribution.status == Contribution.Status.CONFIRMED:
         messages.success(request, "Cotisation enregistrée et confirmée.")
     else:
         messages.success(request, "Cotisation déclarée : un collecteur doit la confirmer.")
-    return redirect("round_detail", pk=round_obj.pk)
+    # Sans ancre, le navigateur garderait celle du formulaire et cacherait le message.
+    return redirect(f"{reverse('round_detail', args=[round_obj.pk])}#top")
 
 
 def _get_contribution(user, pk):
@@ -508,6 +529,20 @@ def contribution_confirm(request, pk):
     services.review_contribution(contribution, request.user, approve=True)
     messages.success(request, "Cotisation confirmée.")
     return safe_next(request) or redirect("round_detail", pk=contribution.round_id)
+
+
+@login_required
+@require_POST
+@handle_validation
+def contributions_confirm(request):
+    """« Tout confirmer » : seulement les versements affichés à l'écran."""
+    ids = [int(value) for value in request.POST.getlist("contribution") if value.isdecimal()]
+    done = services.confirm_contributions(request.user, ids)
+    if done:
+        messages.success(request, f"{done} paiement{'s' if done > 1 else ''} confirmé{'s' if done > 1 else ''}.")
+    else:
+        messages.info(request, "Ces paiements ont déjà été traités.")
+    return safe_next(request) or redirect("dashboard")
 
 
 @login_required
@@ -548,11 +583,13 @@ def round_share(request, pk):
     round_obj = get_visible_round(request.user, pk)
     if round_obj.beneficiary.user_id != request.user.pk or not round_obj.received_at:
         raise Http404
+    parts = faces.decode(request.user.portrait)
     return render(request, "tontines/round_share.html", {
         "round": round_obj,
         "tontine": round_obj.tontine,
         "collected": services.round_status(round_obj)["collected"],
         "home_url": request.build_absolute_uri(reverse("home")),
+        "face_layers": faces.layers(parts) if parts else [],
     })
 
 

@@ -235,7 +235,8 @@ class RecoveryCodeTests(TestCase):
         response = self.client.post("/inscription/?next=/tontines/nouvelle/", {
             "username": "Reine", "password1": "Soleil-2026!", "password2": "Soleil-2026!",
         })
-        self.assertContains(response, 'href="/tontines/nouvelle/"')
+        # Ensuite vient le choix du visage, puis la page demandée au départ.
+        self.assertContains(self.client.get(response.context["target"]), 'href="/tontines/nouvelle/">Plus tard')
         code = response.context["code"]
         self.assertContains(response, code)
         self.assertEqual(recovery.find_user("Reine", code).username, "Reine")
@@ -246,7 +247,8 @@ class RecoveryCodeTests(TestCase):
             "username": "Reine", "email": "reine@exemple.test",
             "password1": "Soleil-2026!", "password2": "Soleil-2026!",
         })
-        self.assertRedirects(response, "/tableau-de-bord/", fetch_redirect_response=False)
+        # Pas de code de secours : seulement le choix du visage.
+        self.assertRedirects(response, "/portrait/?bienvenue=1&next=%2Ftableau-de-bord%2F")
 
     def test_recover_changes_password_and_code(self):
         response = self.recover()

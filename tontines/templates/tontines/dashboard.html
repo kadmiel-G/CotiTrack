@@ -42,6 +42,34 @@
 {% endif %}
 </div>
 
+{% if to_review %}
+<section class="card" id="a-confirmer">
+    <div class="card-header"><h2>À toi de confirmer</h2><span class="badge badge-warning">{{ to_review_count }}</span></div>
+    {% if to_review|length > 1 %}
+    <form class="confirm-all" method="post" action="{% url 'contributions_confirm' %}" onsubmit="return confirm('Confirmer ces {{ to_review|length }} paiements ? Vérifie d\'abord que tu as bien reçu l\'argent de chacun.');">
+        {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}#a-confirmer">
+        {% for c in to_review %}<input type="hidden" name="contribution" value="{{ c.pk }}">{% endfor %}
+        <button class="btn btn-secondary btn-block">Tout confirmer ({{ to_review|length }})</button>
+    </form>
+    {% endif %}
+    <ul class="list">
+        {% for c in to_review %}
+        <li>
+            {% user_face c.participation.user %}
+            <div class="grow">
+                <strong>{{ c.participation.user.display_name }}</strong> dit avoir payé <strong class="num">{{ c.amount|money:c.round.tontine.currency }}</strong>{% if c.amount != c.round.tontine.contribution_amount %} <span class="badge badge-warning">sur {{ c.round.tontine.contribution_amount|money:c.round.tontine.currency }}</span>{% endif %}
+                <div class="meta">{{ c.round.tontine.name }}, tour {{ c.round.number }}. {{ c.get_method_display }} le {{ c.paid_on|date:"j M" }}{% if c.reference %}, réf. {{ c.reference }}{% endif %}</div>
+            </div>
+            <div class="actions">
+                <form class="inline" method="post" action="{% url 'contribution_confirm' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}#a-confirmer"><button class="btn btn-sm">Confirmer</button></form>
+                <a class="btn btn-secondary btn-sm" href="{% url 'round_detail' c.round_id %}">Voir</a>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
 {% include "accounts/_recovery_notice.html" %}
 {% if also_to_pay %}
 <section class="card">
@@ -79,27 +107,6 @@
                 <div class="meta">Motif : {{ c.rejection_reason }}</div>
             </div>
             <a class="btn btn-sm" href="{% url 'round_detail' c.round_id %}">Déclarer à nouveau</a>
-        </li>
-        {% endfor %}
-    </ul>
-</section>
-{% endif %}
-
-{% if to_review %}
-<section class="card">
-    <div class="card-header"><h2>À toi de confirmer</h2><span class="badge badge-warning">{{ to_review_count }}</span></div>
-    <ul class="list">
-        {% for c in to_review %}
-        <li>
-            {% user_face c.participation.user %}
-            <div class="grow">
-                <strong>{{ c.participation.user.display_name }}</strong> dit avoir payé <strong class="num">{{ c.amount|money:c.round.tontine.currency }}</strong>{% if c.amount != c.round.tontine.contribution_amount %} <span class="badge badge-warning">sur {{ c.round.tontine.contribution_amount|money:c.round.tontine.currency }}</span>{% endif %}
-                <div class="meta">{{ c.round.tontine.name }}, tour {{ c.round.number }}. {{ c.get_method_display }} le {{ c.paid_on|date:"j M" }}{% if c.reference %}, réf. {{ c.reference }}{% endif %}</div>
-            </div>
-            <div class="actions">
-                <form class="inline" method="post" action="{% url 'contribution_confirm' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-sm">Confirmer</button></form>
-                <a class="btn btn-secondary btn-sm" href="{% url 'round_detail' c.round_id %}">Voir</a>
-            </div>
         </li>
         {% endfor %}
     </ul>

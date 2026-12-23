@@ -469,14 +469,14 @@ def record_contribution(round_obj, actor, participation, *, amount=None, method,
 
     amount = Decimal(amount) if amount not in (None, "") else remaining
     if amount <= 0:
-        raise ValidationError("Le montant doit être supérieur à zéro.")
+        raise ValidationError({"amount": "Le montant doit être supérieur à zéro."})
     if amount > remaining:
-        raise ValidationError(
+        raise ValidationError({"amount":
             f"Il reste {format_money(remaining, tontine.currency)} à payer pour ce tour. "
             "Pour payer d'avance, saisis le surplus sur le tour suivant."
-        )
+        })
     if paid_on > timezone.localdate():
-        raise ValidationError("La date du paiement ne peut pas être dans le futur.")
+        raise ValidationError({"paid_on": "La date du paiement ne peut pas être dans le futur."})
 
     contribution = Contribution(
         round=round_obj,
@@ -546,6 +546,21 @@ def review_contribution(contribution, actor, *, approve, reason=""):
         log(tontine, actor, AuditLog.Action.CONTRIBUTION_REJECTED,
             f"Cotisation de {who} rejetée (tour {number}) : {contribution.rejection_reason}")
     return contribution
+
+
+@transaction.atomic
+def confirm_contributions(actor, ids):
+    """Confirme d'un coup les versements choisis. Ceux déjà traités entre-temps, et
+    les siens, sont laissés de côté. Renvoie le nombre confirmé."""
+    done = 0
+    pending = Contribution.objects.filter(pk__in=ids, status=Contribution.Status.PENDING)
+    for contribution in pending.exclude(participation__user=actor).order_by("pk"):
+        try:
+            review_contribution(contribution, actor, approve=True)
+        except ValidationError:
+            continue
+        done += 1
+    return done
 
 
 @transaction.atomic

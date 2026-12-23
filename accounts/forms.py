@@ -3,7 +3,7 @@ from django.contrib.auth.forms import (
     AuthenticationForm, PasswordChangeForm, PasswordResetForm, SetPasswordMixin, UserCreationForm,
 )
 
-from . import recovery, throttle
+from . import faces, recovery, throttle
 from .models import User
 from .names import available_username, to_username
 
@@ -215,7 +215,16 @@ class NotificationForm(forms.ModelForm):
         fields = ["notify_reminders", "notify_payments", "notify_activity"]
 
 
-class PortraitForm(forms.ModelForm):
-    class Meta:
-        model = User
-        fields = ["portrait"]
+class PortraitForm(forms.Form):
+    """Les pièces choisies dans l'éditeur ; cleaned_data["portrait"] est prêt à enregistrer."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in faces.FIELDS:
+            self.fields[field.name] = forms.ChoiceField(choices=field.options)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.errors:
+            cleaned["portrait"] = faces.encode(cleaned)
+        return cleaned

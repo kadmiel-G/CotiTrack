@@ -2,8 +2,9 @@ from decimal import Decimal, InvalidOperation
 
 from django import template
 from django.templatetags.static import static
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 
+from accounts import faces
 from accounts.models import User
 from tontines.models import Tontine
 from tontines.money import format_money
@@ -61,7 +62,10 @@ def has_business(user):
 
 @register.simple_tag
 def face(portrait):
-    """Un des visages dessinés. Décoratif : le nom est toujours écrit à côté."""
+    """Un modèle ou un visage composé. Décoratif : le nom est toujours écrit à côté."""
+    parts = faces.decode(portrait)
+    if parts:
+        return format_html('<span class="hex face">{}</span>', composed_face(parts))
     return format_html(
         '<span class="hex face"><svg viewBox="0 0 100 116" aria-hidden="true"><use href="{}#{}"/></svg></span>',
         static("img/portraits.svg"), portrait,
@@ -74,6 +78,23 @@ def initials_face(user):
         '<span class="hex face face-{}" aria-hidden="true">{}</span>',
         (user.pk or 0) % 4, _initials(user.display_name),
     )
+
+
+@register.simple_tag
+def composed_face(parts):
+    """Le dessin seul d'un visage composé, pièce par pièce."""
+    sprite = static("img/visage.svg")
+    return format_html(
+        '<svg viewBox="0 0 100 116" aria-hidden="true">{}</svg>',
+        format_html_join("", '<use href="{}#{}" color="{}"/>', (
+            (sprite, symbol, color or "currentColor") for symbol, color in faces.layers(parts)
+        )),
+    )
+
+
+@register.simple_tag
+def preset_face(name):
+    return format_html('<span class="hex face">{}</span>', composed_face(faces.parts_of(name)))
 
 
 @register.simple_tag

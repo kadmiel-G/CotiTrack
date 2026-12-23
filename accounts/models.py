@@ -1,6 +1,8 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
+from .faces import validate_portrait
+
 
 class User(AbstractUser):
     class Role(models.TextChoices):
@@ -27,10 +29,11 @@ class User(AbstractUser):
         LUNETTES = "lunettes", "Lunettes"
         KUFI = "kufi", "Bonnet"
 
+    # Un modèle ci-dessus, ou un visage composé (voir faces.py).
     # Vide : on affiche les initiales. Jamais choisi à la place de la personne.
     # db_default : l'API NestJS peut écrire dans la table sans connaître ce champ.
     portrait = models.CharField(
-        max_length=20, choices=Portrait.choices, blank=True, default="", db_default=""
+        max_length=20, validators=[validate_portrait], blank=True, default="", db_default=""
     )
 
     # Notifications : ce que la personne veut voir, et sa dernière lecture.

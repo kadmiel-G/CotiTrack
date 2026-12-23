@@ -104,13 +104,23 @@
         });
     }
 
+    /* Un modèle est une seule pièce ; un visage composé en a plusieurs, chacune avec sa couleur. */
     function loadPortrait() {
-        if (!box.dataset.portrait) { return Promise.resolve(null); }
-        return fetch(box.dataset.portraits).then(function (r) { return r.text(); }).then(function (source) {
-            var symbol = new DOMParser().parseFromString(source, "image/svg+xml").getElementById(box.dataset.portrait);
-            if (!symbol) { return null; }
-            var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1160" viewBox="0 0 100 116">' +
-                Array.from(symbol.childNodes).map(function (n) { return new XMLSerializer().serializeToString(n); }).join("") + "</svg>";
+        var layers = JSON.parse(document.getElementById("face-layers").textContent);
+        var source = layers.length ? box.dataset.pieces : box.dataset.portraits;
+        if (!layers.length && box.dataset.portrait) { layers = [[box.dataset.portrait, ""]]; }
+        if (!layers.length) { return Promise.resolve(null); }
+        return fetch(source).then(function (r) { return r.text(); }).then(function (text) {
+            var sprite = new DOMParser().parseFromString(text, "image/svg+xml");
+            var drawn = layers.map(function (layer) {
+                var symbol = sprite.getElementById(layer[0]);
+                if (!symbol) { return ""; }
+                return '<g color="' + (layer[1] || "#000") + '">' + Array.from(symbol.childNodes).map(function (n) {
+                    return new XMLSerializer().serializeToString(n);
+                }).join("") + "</g>";
+            }).join("");
+            if (!drawn) { return null; }
+            var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1160" viewBox="0 0 100 116">' + drawn + "</svg>";
             return load("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
         }).catch(function () { return null; });
     }

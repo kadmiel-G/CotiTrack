@@ -10,7 +10,7 @@
     <div class="actions">
         {% if c.status == "EN_ATTENTE" %}
             {% if can_collect %}
-            <form class="inline" method="post" action="{% url 'contribution_confirm' c.pk %}">{% csrf_token %}<button class="btn btn-success btn-sm">Confirmer {{ c.amount|money:tontine.currency }}</button></form>
+            <form class="inline" method="post" action="{% url 'contribution_confirm' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'round_detail' round.pk %}#qui-a-paye"><button class="btn btn-success btn-sm">Confirmer {{ c.amount|money:tontine.currency }}</button></form>
             <details>
                 <summary class="small">Rejeter</summary>
                 <form method="post" action="{% url 'contribution_reject' c.pk %}">

@@ -73,8 +73,13 @@
             <p class="small muted" style="margin-top:10px">
                 {{ current_status.confirmed|length }} payé{{ current_status.confirmed|length|pluralize }}, {{ current_status.pending|length }} en attente, {% if current_status.partial %}{{ current_status.partial|length }} incomplet{{ current_status.partial|length|pluralize }}, {% endif %}{{ current_status.unpaid|length }} sans cotisation.
             </p>
-            <a class="btn" href="{% url 'round_detail' current_round.pk %}">{% if can_collect %}Gérer les cotisations{% else %}Déclarer mon paiement{% endif %}</a>
-            {% if can_collect and tontine.status == "ACTIVE" and current_status.missing %}<a class="btn btn-secondary" href="{% url 'round_detail' current_round.pk %}#relancer">Relancer</a>{% endif %}
+            {% if can_collect %}<div class="actions"><a class="btn" href="{% url 'round_detail' current_round.pk %}">Gérer les cotisations</a>
+            {% if tontine.status == "ACTIVE" and current_status.missing %}<a class="btn btn-secondary" href="{% url 'round_detail' current_round.pk %}#relancer">Relancer</a>{% endif %}</div>
+            {% elif my_state == "unpaid" or my_state == "partial" %}<a class="btn" href="{% url 'round_detail' current_round.pk %}#declarer">{% if my_state == "partial" %}Payer le reste{% else %}Déclarer mon paiement{% endif %}</a>
+            {% else %}
+            {% if my_state == "paid" %}<p class="my-state is-paid">Tu as payé ce tour</p>{% elif my_state == "pending" %}<p class="my-state">Ton paiement attend une confirmation</p>{% endif %}
+            <a class="btn btn-secondary" href="{% url 'round_detail' current_round.pk %}">Voir le tour</a>
+            {% endif %}
         </div>
     </div>
 </section>

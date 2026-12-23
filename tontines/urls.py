@@ -28,6 +28,7 @@ urlpatterns = [
     path("tours/<int:pk>/cloturer/", views.round_close, name="round_close"),
     path("tours/<int:pk>/recu/", views.round_receive, name="round_receive"),
     path("tours/<int:pk>/cotisations/ajouter/", views.contribution_add, name="contribution_add"),
+    path("cotisations/confirmer/", views.contributions_confirm, name="contributions_confirm"),
     path("cotisations/<int:pk>/confirmer/", views.contribution_confirm, name="contribution_confirm"),
     path("cotisations/<int:pk>/annuler/", views.contribution_cancel, name="contribution_cancel"),
     path("cotisations/<int:pk>/rejeter/", views.contribution_reject, name="contribution_reject"),

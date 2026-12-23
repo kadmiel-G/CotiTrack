@@ -1,24 +1,53 @@
 {% extends "base.html" %}
-{% load coti %}
+{% load static coti %}
 {% block title %}Ton visage{% endblock %}
 {% block content %}
 <div class="page-head">
     <div>
-        <a class="back" href="{% url 'dashboard' %}">Retour à l'accueil</a>
-        <h1>Choisis ton visage</h1>
+        {% if not welcome %}<a class="back" href="{% url 'dashboard' %}">Retour à l'accueil</a>{% endif %}
+        <h1>Crée ton visage</h1>
         <p>Les membres de tes tontines le voient à côté de ton nom.</p>
     </div>
 </div>
-<form method="post" class="form-narrow">
+<form method="post" class="visage" data-visage="{% static 'img/visage.svg' %}">
     {% csrf_token %}
-    {% if form.errors %}<div class="error-box" role="alert">Choisis un des visages proposés.</div>{% endif %}
-    <fieldset class="faces">
-        <legend class="sr-only">Ton visage</legend>
-        {% for value, label in portraits %}
-        <label class="face-option"><input type="radio" name="portrait" value="{{ value }}" {% if chosen == value %}checked{% endif %}>{% face value %}<span>{{ label }}</span></label>
+    {% if invalid %}<div class="error-box" role="alert">Choisis un des visages proposés.</div>{% endif %}
+    <div class="visage-stage">
+        <span class="visage-preview" data-preview>{% composed_face parts %}</span>
+        <div class="actions">
+            <button class="btn" type="submit" name="action" value="save">Enregistrer</button>
+            <button class="btn btn-secondary" type="button" data-shuffle hidden>Au hasard</button>
+            {% if welcome %}<a class="btn btn-quiet" href="{{ target }}">Plus tard</a>{% endif %}
+        </div>
+    </div>
+    <div class="visage-options">
+        <h2>Pars d'un modèle</h2>
+        <div class="visage-presets">
+            {% for value, label in portraits %}<a href="?{{ preset_query }}modele={{ value }}" data-preset="{{ value }}" aria-label="{{ label }}">{% preset_face value %}</a>{% endfor %}
+        </div>
+        <h2>Personnalise</h2>
+        <div class="visage-tabs" data-tabs hidden>
+            {% for group in groups %}<button type="button" data-tab="{{ group.name }}" aria-pressed="false">{{ group.label }}</button>{% endfor %}
+        </div>
+        {% for group in groups %}
+        <div data-group="{{ group.name }}">
+            {% for field in group.fields %}
+            <fieldset class="visage-field" data-field="{{ field.name }}">
+                <legend>{{ field.label }}</legend>
+                {% for option in field.options %}
+                {% if field.is_color %}
+                <label class="swatch" title="{{ option.label }}"><input type="radio" name="{{ field.name }}" value="{{ option.value }}" aria-label="{{ option.label }}" {% if option.chosen %}checked{% endif %}><span style="background:{{ option.value }}"></span></label>
+                {% else %}
+                <label class="face-option" data-option="{{ field.name }}"><input type="radio" name="{{ field.name }}" value="{{ option.value }}" {% if option.chosen %}checked{% endif %}><span class="hex face">{% composed_face option.parts %}</span><span>{{ option.label }}</span></label>
+                {% endif %}
+                {% endfor %}
+            </fieldset>
+            {% endfor %}
+        </div>
         {% endfor %}
-        <label class="face-option"><input type="radio" name="portrait" value="" {% if not chosen %}checked{% endif %}>{% initials_face user %}<span>Mes initiales</span></label>
-    </fieldset>
-    <button class="btn btn-block" type="submit">Enregistrer</button>
+        {% if user.portrait %}<p class="visage-skip"><button class="link-button" type="submit" name="action" value="initials">Revenir à mes initiales</button></p>{% endif %}
+    </div>
 </form>
+{{ editor_data|json_script:"visage-data" }}
+<script src="{% static 'js/visage.js' %}" defer></script>
 {% endblock %}

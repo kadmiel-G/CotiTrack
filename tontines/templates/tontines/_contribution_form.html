@@ -1,9 +1,10 @@
 {# Paramètres : form, round, can_collect. #}
-<section class="card">
+<section class="card" id="declarer">
     <div class="card-header"><h2>{% if can_collect %}Enregistrer une cotisation{% else %}Déclarer mon paiement{% endif %}</h2></div>
     <p class="muted">{% if can_collect %}Le versement est confirmé directement. Tu peux saisir une partie du montant.{% else %}Un collecteur confirmera ta déclaration. Tu peux payer en plusieurs fois.{% endif %}</p>
-    <form method="post" action="{% url 'contribution_add' round.pk %}" novalidate>
+    <form method="post" action="{% url 'contribution_add' round.pk %}#declarer" novalidate>
         {% csrf_token %}
+        {% if form.errors %}<div class="error-box" role="alert">Rien n'est encore enregistré. Corrige le champ indiqué.</div>{% endif %}
         {% if form.participation.is_hidden %}{{ form.participation }}{% else %}{% include "tontines/_field.html" with field=form.participation %}{% endif %}
         <div class="form-row">
             {% include "tontines/_field.html" with field=form.amount %}
