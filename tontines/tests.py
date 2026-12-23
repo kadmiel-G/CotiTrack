@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
 from django.urls import reverse
@@ -10,6 +11,7 @@ from accounts.models import User
 
 from . import services
 from .forms import TontineForm
+from .home import home_data
 from .models import AuditLog, Contribution, Participation, Round, Tontine, add_months
 
 
@@ -531,3 +533,94 @@ class TontineFormTests(TestCase):
         from datetime import datetime, timezone as tz
 
         self.assertEqual(timezone.localdate(datetime(2026, 12, 24, 23, 30, tzinfo=tz.utc)), date(2026, 12, 25))
+
+
+class PortraitTests(Fixture):
+    def test_choose_portrait_then_back_to_initials(self):
+        self.client.force_login(self.org)
+        self.assertContains(self.client.get(reverse("dashboard")), "Choisis ton visage")
+        self.client.post(reverse("portrait"), {"portrait": "foulard"})
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.portrait, "foulard")
+        self.assertContains(self.client.get(reverse("dashboard")), "#foulard")
+        self.client.post(reverse("portrait"), {"portrait": ""})
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.portrait, "")
+
+    def test_unknown_portrait_is_refused(self):
+        self.client.force_login(self.org)
+        response = self.client.post(reverse("portrait"), {"portrait": "<script>"})
+        self.assertContains(response, "Choisis un des visages")
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.portrait, "")
+
+    def test_login_is_required(self):
+        self.assertEqual(self.client.get(reverse("portrait")).status_code, 302)
+
+    def test_every_choice_exists_in_the_drawing(self):
+        drawing = (settings.BASE_DIR / "static/img/portraits.svg").read_text()
+        for value in User.Portrait.values:
+            self.assertIn(f'<symbol id="{value}"', drawing)
+
+
+class HiveTests(Fixture):
+    def page(self):
+        self.client.force_login(self.org)
+        return self.client.get(reverse("tontine_detail", args=[self.tontine.pk]))
+
+    def test_states_of_an_overdue_round(self):
+        round_obj = self.launch()
+        services.record_contribution(
+            round_obj, self.bob, self.part(self.bob), method="ESPECES", paid_on=timezone.localdate()
+        )
+        response = self.page()
+        self.assertContains(response, 'class="cell cell-pending"', count=1)
+        self.assertContains(response, 'class="cell cell-late cell-receives"', count=1)
+        self.assertContains(response, "en retard")
+
+    def test_positions_are_not_localised(self):
+        self.launch()
+        self.assertContains(self.page(), "--x: 0.5; --y: 0")
+
+    def test_large_group_is_capped(self):
+        people = [make_user(f"m{i}") for i in range(30)]
+        for user in people:
+            Participation.objects.create(tontine=self.tontine, user=user)
+        self.assertContains(self.page(), "<b>+8</b>")
+
+
+class HomeDataTests(Fixture):
+    def test_late_payment_and_next_payout(self):
+        self.launch()
+        data = home_data(self.bob)
+        self.assertTrue(data["to_pay_late"])
+        self.assertEqual(data["to_pay"].number, 1)
+        self.assertEqual(data["next_payout"].number, 2)
+        self.assertEqual(data["next_payout"].pot, Decimal("30000"))
+
+    def test_next_payment_skips_what_awaits_confirmation(self):
+        self.tontine.start_date = timezone.localdate() + timedelta(days=3)
+        self.tontine.save()
+        round_obj = self.launch()
+        self.assertEqual(home_data(self.bob)["to_pay"].number, 1)
+        services.record_contribution(
+            round_obj, self.bob, self.part(self.bob), method="ESPECES", paid_on=timezone.localdate()
+        )
+        self.assertEqual(home_data(self.bob)["to_pay"].number, 2)
+
+    def test_partial_payment_leaves_the_rest(self):
+        self.tontine.start_date = timezone.localdate() + timedelta(days=3)
+        self.tontine.save()
+        round_obj = self.launch()
+        services.record_contribution(
+            round_obj, self.org, self.part(self.org), amount=Decimal("4000"),
+            method="ESPECES", paid_on=timezone.localdate(),
+        )
+        self.assertEqual(home_data(self.org)["to_pay"].my_remaining, Decimal("6000"))
+
+    def test_suspended_tontine_asks_for_nothing(self):
+        self.launch()
+        services.set_suspended(self.tontine, self.org, True)
+        data = home_data(self.bob)
+        self.assertIsNone(data["to_pay"])
+        self.assertIsNone(data["next_payout"])

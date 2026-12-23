@@ -9,7 +9,7 @@
 <div class="auth-page">
     <aside class="auth-side">
         <a class="brand" href="{% url 'home' %}">{% include "_brand.html" %}</a>
-        {% rotation_ring "Awa Koffi Fatou Yao Mariam Kader" current="Fatou" done="Awa Koffi" size=300 %}
+        <div class="hero-faces" aria-hidden="true">{% face "barbe" %}{% face "foulard" %}{% face "tresses" %}{% face "voile" %}{% face "afro" %}</div>
         <div>
             <h2>Chacun son tour, et tout le monde le voit.</h2>
             <p>Les cotisations sont déclarées, confirmées par le collecteur et inscrites au journal de la tontine.</p>

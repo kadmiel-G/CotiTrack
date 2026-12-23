@@ -4,11 +4,13 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 
-from .forms import LoginForm, ResetPasswordForm, SignUpForm
+from .forms import LoginForm, PortraitForm, ResetPasswordForm, SignUpForm
+from .models import User
 
 
 def remember_device(request):
@@ -41,6 +43,19 @@ def signup(request):
             )
         return redirect(request.GET.get("next") if _safe(request) else "dashboard")
     return render(request, "accounts/signup.html", {"form": form})
+
+
+@login_required
+def portrait(request):
+    """Choisir le visage que les autres membres voient, ou garder ses initiales."""
+    form = PortraitForm(request.POST or None, instance=request.user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "C'est enregistré : ton groupe te voit comme ça.")
+        return redirect("dashboard")
+    return render(request, "accounts/portrait.html", {
+        "portraits": User.Portrait.choices, "form": form, "chosen": request.user.portrait,
+    })
 
 
 def _safe(request):

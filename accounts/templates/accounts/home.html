@@ -3,21 +3,15 @@
 {% block title %}Accueil{% endblock %}
 {% block content %}
 <section class="hero">
+    <div class="hero-faces" aria-hidden="true">{% face "barbe" %}{% face "foulard" %}{% face "tresses" %}{% face "voile" %}{% face "afro" %}</div>
     <div>
-        <h1>Chacun son tour, et tout le monde le voit.</h1>
-        <p>CotiTrack tient le registre de ta tontine : qui a cotisé, qui reçoit la cagnotte ce tour-ci, et ce que le collecteur a confirmé.</p>
+        <h1>À plusieurs, tes projets avancent.</h1>
+        <p>Cotise entre amies, en famille ou entre collègues. Tout le monde voit qui a payé et qui reçoit.</p>
         <div class="actions">
-            <a class="btn" href="{% url 'signup' %}?next={% url 'tontine_create' %}">Créer ma tontine</a>
-            <a class="btn btn-secondary" href="{% url 'login' %}">Se connecter</a>
+            <a class="btn btn-gold" href="{% url 'signup' %}">Créer ma tontine</a>
+            <a class="btn btn-white" href="{% url 'tontine_join' %}">J'ai un code d'invitation</a>
+            <a class="hero-login" href="{% url 'login' %}">Se connecter</a>
         </div>
-    </div>
-    <div class="ring-animate">
-        {% rotation_ring "Awa Koffi Fatou Yao Mariam Kader" current="Fatou" done="Awa Koffi" size=340 label="Tour 3 sur 6" %}
-        <ul class="ring-legend" aria-hidden="true">
-            <li><i class="is-done"></i>A déjà reçu</li>
-            <li><i class="is-current"></i>Reçoit ce tour</li>
-            <li><i></i>À venir</li>
-        </ul>
     </div>
 </section>
 

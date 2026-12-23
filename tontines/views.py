@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from . import services
 from .forms import AddGuestForm, AddMemberForm, ContributionForm, JoinForm, RejectForm, TontineForm
+from .home import home_data
 from .models import Contribution, Participation, Round, Tontine
 
 
@@ -72,7 +73,7 @@ def get_visible_round(user, pk):
 
 @login_required
 def dashboard(request):
-    return render(request, "tontines/dashboard.html", services.dashboard_data(request.user))
+    return render(request, "tontines/dashboard.html", home_data(request.user))
 
 
 @login_required

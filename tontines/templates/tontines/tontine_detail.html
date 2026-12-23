@@ -29,7 +29,7 @@
 {% if tontine.is_draft %}
 <section class="card">
     <div class="round-now">
-    {% rotation_ring participations|names size=260 %}
+    {% hive participations %}
     <div>
     <div class="card-header"><h2>Préparer le lancement</h2></div>
     <p>Envoie l'invitation à ton groupe, ou dicte ce code : il se saisit dans « Rejoindre ».</p>
@@ -60,12 +60,13 @@
 {% if current_round %}
 <section class="card">
     <div class="round-now">
-        {% rotation_ring participations|names current=current_round.beneficiary.user.username done=rounds|beneficiaries size=260 %}
+        {% hive participations status=current_status beneficiary=current_round.beneficiary currency=tontine.currency %}
         <div>
             <div class="card-header">
                 <h2>Tour {{ current_round.number }} sur {{ rounds|length }}</h2>
                 {% if current_status.is_late %}<span class="badge badge-danger">Échéance dépassée</span>{% else %}<span class="badge badge-plain num">Échéance le {{ current_round.due_date|date:"j M Y" }}</span>{% endif %}
             </div>
+            <p class="receives">{% user_face current_round.beneficiary.user %}<span>La cagnotte va à <strong>{{ current_round.beneficiary.user.display_name }}</strong></span></p>
             <p class="muted" style="margin-bottom:4px">Collecté et confirmé</p>
             <div class="collect"><strong>{{ current_status.collected|money:tontine.currency }}</strong><span class="muted num">sur {{ current_status.expected|money:tontine.currency }}</span></div>
             <div class="progress" role="progressbar" aria-label="Montant confirmé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ current_status.collected|percent:current_status.expected }}"><span style="width:{{ current_status.collected|percent:current_status.expected }}%"></span></div>
@@ -89,6 +90,7 @@
         <ul class="list">
             {% for p in participations %}
             <li>
+                {% user_face p.user %}
                 <div class="grow">
                     <strong>{% if p.position %}<span class="num muted">{{ p.position }}.</span> {% endif %}{{ p.user.display_name }}</strong>
                     {% if p.user.is_guest %}<span class="badge badge-plain">Sans compte</span>{% endif %}
