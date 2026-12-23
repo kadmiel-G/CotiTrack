@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
 from django.shortcuts import redirect, render
@@ -34,6 +35,10 @@ def signup(request):
         user = form.save()
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         remember_device(request)
+        if user.first_name:
+            messages.success(
+                request, f"Bienvenue ! Pour te reconnecter, ton identifiant est {user.username}."
+            )
         return redirect(request.GET.get("next") if _safe(request) else "dashboard")
     return render(request, "accounts/signup.html", {"form": form})
 
@@ -70,6 +75,8 @@ class PasswordResetView(auth_views.PasswordResetView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["email_enabled"] = settings.EMAIL_ENABLED
+        context["support_whatsapp"] = settings.SUPPORT_WHATSAPP
+        context["help_text"] = "Bonjour, j'ai oublié mon mot de passe CotiTrack."
         return context
 
     def post(self, request, *args, **kwargs):

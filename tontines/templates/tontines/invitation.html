@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Invitation à {{ tontine.name }}{% endblock %}
+{% block content %}
+{% url 'tontine_join' as join_url %}
+<section class="card form-narrow">
+    <p class="muted">{{ tontine.created_by.display_name }} t'invite à rejoindre</p>
+    <h1>{{ tontine.name }}</h1>
+    <div class="collect"><strong>{{ tontine.contribution_amount|money:tontine.currency }}</strong><span class="muted">par membre, {{ tontine.get_frequency_display|lower }}{% if tontine.frequency == "PERSONNALISEE" %} (tous les {{ tontine.interval_days }} jours){% endif %}</span></div>
+    <p>{{ members_count }} membre{{ members_count|pluralize }} pour l'instant.{% if tontine.start_date %} Premier tour le {{ tontine.start_date|date:"j F Y" }}.{% endif %}</p>
+    {% if tontine.is_draft %}
+    <div class="actions">
+        <a class="btn" href="{% url 'signup' %}?next={{ request.get_full_path|urlencode:'' }}">Créer mon compte et rejoindre</a>
+        <a class="btn btn-secondary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode:'' }}">J'ai déjà un compte</a>
+    </div>
+    <p class="small muted" style="margin-top:16px">Gratuit. CotiTrack note qui a cotisé et qui reçoit la cagnotte. L'argent reste entre les membres.</p>
+    {% else %}
+    <div class="notice">Cette tontine a déjà commencé : on ne peut plus la rejoindre. Parles-en à {{ tontine.created_by.display_name }}.</div>
+    <a class="btn btn-secondary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode:'' }}">J'en suis déjà membre</a>
+    {% endif %}
+</section>
+{% endblock %}

@@ -226,7 +226,7 @@ model tontines_contribution {
   accounts_user_tontines_contribution_reviewed_by_idToaccounts_user accounts_user?         @relation("tontines_contribution_reviewed_by_idToaccounts_user", fields: [reviewed_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_contributio_reviewed_by_id_cc1c1fbf_fk_accounts_")
   tontines_round                                                    tontines_round         @relation(fields: [round_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_contribution_round_id_ed9f6e32_fk_tontines_round_id")
 
-  @@unique([round_id, participation_id], map: "unique_live_contribution_per_round", where: raw("(NOT ((status)::text = 'REJETEE'::text))"))
+  @@unique([round_id, participation_id], map: "unique_pending_contribution_per_round", where: raw("((status)::text = 'EN_ATTENTE'::text)"))
   @@index([participation_id], map: "tontines_contribution_participation_id_b3da9d1c")
   @@index([recorded_by_id], map: "tontines_contribution_recorded_by_id_28faa9d6")
   @@index([reviewed_by_id], map: "tontines_contribution_reviewed_by_id_cc1c1fbf")
@@ -244,6 +244,7 @@ model tontines_round {
   beneficiary_id         BigInt
   closed_by_id           BigInt?
   tontine_id             BigInt
+  received_at            DateTime?               @db.Timestamptz(6)
   tontines_contribution  tontines_contribution[]
   tontines_participation tontines_participation  @relation(fields: [beneficiary_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_round_beneficiary_id_5926bfb6_fk_tontines_")
   accounts_user          accounts_user?          @relation(fields: [closed_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tontines_round_closed_by_id_f95f564a_fk_accounts_user_id")

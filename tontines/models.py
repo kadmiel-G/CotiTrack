@@ -192,6 +192,10 @@ class Round(models.Model):
         default=Status.OPEN,
     )
     closed_at = models.DateTimeField(null=True, blank=True)
+    received_at = models.DateTimeField(
+        "réception confirmée le", null=True, blank=True,
+        help_text="Renseigné par le bénéficiaire quand il a bien reçu la cagnotte.",
+    )
     closed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -218,12 +222,17 @@ class Round(models.Model):
 
 
 class Contribution(models.Model):
-    """Une cotisation d'un membre pour un tour, à confirmer par un collecteur."""
+    """Un versement d'un membre pour un tour, à confirmer par un collecteur.
+
+    Un membre peut payer un tour en plusieurs versements ; le tour est payé
+    quand le total confirmé atteint le montant de la cotisation.
+    """
 
     class Status(models.TextChoices):
         PENDING = "EN_ATTENTE", "En attente de confirmation"
         CONFIRMED = "CONFIRMEE", "Confirmée"
         REJECTED = "REJETEE", "Rejetée"
+        CANCELLED = "ANNULEE", "Annulée"
 
     class Method(models.TextChoices):
         CASH = "ESPECES", "Espèces"
@@ -284,11 +293,11 @@ class Contribution(models.Model):
     class Meta:
         ordering = ["-recorded_at"]
         constraints = [
-            # Une seule cotisation non rejetée par membre et par tour.
+            # Une seule déclaration en attente par membre et par tour.
             models.UniqueConstraint(
                 fields=["round", "participation"],
-                condition=~Q(status="REJETEE"),
-                name="unique_live_contribution_per_round",
+                condition=Q(status="EN_ATTENTE"),
+                name="unique_pending_contribution_per_round",
             ),
             models.CheckConstraint(
                 condition=Q(amount__gt=0),
@@ -310,6 +319,7 @@ class AuditLog(models.Model):
         TONTINE_SUSPENDED = "TONTINE_SUSPENDUE", "Tontine suspendue"
         TONTINE_RESUMED = "TONTINE_REPRISE", "Tontine reprise"
         TONTINE_COMPLETED = "TONTINE_TERMINEE", "Tontine terminée"
+        TONTINE_ARCHIVED = "TONTINE_ARCHIVEE", "Tontine archivée"
         MEMBER_JOINED = "MEMBRE_AJOUTE", "Membre ajouté"
         MEMBER_REMOVED = "MEMBRE_RETIRE", "Membre retiré"
         MEMBER_ROLE_CHANGED = "ROLE_MODIFIE", "Rôle modifié"
@@ -317,7 +327,9 @@ class AuditLog(models.Model):
         CONTRIBUTION_RECORDED = "COTISATION_SAISIE", "Cotisation saisie"
         CONTRIBUTION_CONFIRMED = "COTISATION_CONFIRMEE", "Cotisation confirmée"
         CONTRIBUTION_REJECTED = "COTISATION_REJETEE", "Cotisation rejetée"
+        CONTRIBUTION_CANCELLED = "COTISATION_ANNULEE", "Cotisation annulée"
         ROUND_CLOSED = "TOUR_CLOTURE", "Tour clôturé"
+        POT_RECEIVED = "CAGNOTTE_RECUE", "Cagnotte reçue"
 
     tontine = models.ForeignKey(
         Tontine,

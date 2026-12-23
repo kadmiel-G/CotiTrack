@@ -10,7 +10,7 @@ export function parseId(value: string, label = 'identifiant'): bigint {
 
 /** Date du jour (AAAA-MM-JJ) dans le fuseau de l'application. */
 export function todayIso(
-  timeZone = process.env.DJANGO_TIME_ZONE ?? 'Africa/Abidjan',
+  timeZone = process.env.DJANGO_TIME_ZONE ?? 'Africa/Lagos',
 ): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone,

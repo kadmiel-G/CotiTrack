@@ -163,3 +163,53 @@ class LoginAndRecoveryTests(TestCase):
         response = self.client.post("/mot-de-passe-oublie/", {"email": "kadi@exemple.test"})
         self.assertContains(response, "contacte l'administrateur")
         self.assertEqual(len(mail.outbox), 0)
+
+
+class SignUpNameTests(TestCase):
+    """Un nom tapé librement, un e-mail facultatif."""
+
+    def signup(self, name, **extra):
+        return self.client.post("/inscription/", {
+            "username": name, "password1": "Soleil-2026!", "password2": "Soleil-2026!", **extra,
+        })
+
+    def test_name_with_spaces_becomes_identifier(self):
+        self.signup("Maman Rachidath")
+        user = User.objects.get()
+        self.assertEqual((user.username, user.display_name, user.email), ("Maman_Rachidath", "Maman Rachidath", ""))
+        self.client.logout()
+        self.client.post("/connexion/", {"username": "maman rachidath", "password": "Soleil-2026!"})
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+
+    def test_same_name_gets_a_number(self):
+        self.signup("Maman Rachidath")
+        self.client.logout()
+        response = self.client.post("/inscription/", {
+            "username": "Maman Rachidath", "password1": "Soleil-2026!", "password2": "Soleil-2026!",
+        }, follow=True)
+        self.assertContains(response, "ton identifiant est Maman_Rachidath_2")
+
+    def test_taken_identifier_gets_a_suggestion(self):
+        User.objects.create_user(username="reine")
+        self.assertContains(self.signup("Reine"), "Reine_2")
+
+    def test_two_accounts_without_email(self):
+        self.signup("un")
+        self.client.logout()
+        self.signup("deux")
+        self.assertEqual(User.objects.filter(email="").count(), 2)
+
+    def test_emoji_only_refused(self):
+        self.assertContains(self.signup("\U0001f338"), "au moins une lettre")
+
+    def test_guest_account_cannot_log_in(self):
+        guest = User(username="leontine")
+        guest.set_unusable_password()
+        guest.save()
+        for password in ("", "!", guest.password):
+            self.client.post("/connexion/", {"username": "leontine", "password": password})
+            self.assertNotIn("_auth_user_id", self.client.session)
+
+    @override_settings(EMAIL_ENABLED=False, SUPPORT_WHATSAPP="2290197000000")
+    def test_support_link(self):
+        self.assertContains(self.client.get("/mot-de-passe-oublie/"), "https://wa.me/2290197000000")

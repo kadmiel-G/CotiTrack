@@ -23,7 +23,7 @@ npm run start:dev          # http://localhost:3000/api
 
 Variables requises (dans `../.env`) : `DB_NAME`, `DB_USER`, `DB_PASSWORD`,
 `DB_HOST`, `DB_PORT`, `JWT_SECRET` (32 caractères minimum). Optionnelles :
-`PORT` (3000), `CORS_ORIGINS`, `DJANGO_TIME_ZONE` (Africa/Abidjan).
+`PORT` (3000), `CORS_ORIGINS`, `DJANGO_TIME_ZONE` (Africa/Lagos).
 
 ## Endpoints
 
@@ -57,9 +57,14 @@ Corps de `POST /rounds/:id/contributions` (tous les champs sont facultatifs) :
 
 - `participationId` : le membre concerné ; soi-même par défaut. Seul un collecteur
   peut l'indiquer pour quelqu'un d'autre.
-- `amount` : le montant de la tontine par défaut.
+- `amount` : le reste dû par défaut. Un membre peut payer en plusieurs versements,
+  sans dépasser le montant dû ; un seul versement en attente à la fois.
 - `method` : `ESPECES` (défaut), `MOBILE_MONEY`, `VIREMENT` ou `AUTRE`.
 - `paidOn` : aujourd'hui par défaut ; jamais dans le futur.
+
+`GET /rounds/:id` donne pour chaque membre `state` (`NON_PAYE`, `PARTIEL`,
+`EN_ATTENTE` ou `CONFIRMEE`), `paid`, `remaining` et la liste `contributions`
+(`contribution` est la plus récente). `CONFIRMEE` signifie que tout est payé.
 
 Codes d'erreur : `400` donnée invalide ou règle métier non respectée, `401` jeton
 absent ou expiré, `403` droit insuffisant, `404` introuvable (ou non visible),

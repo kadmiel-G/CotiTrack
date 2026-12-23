@@ -1,0 +1,40 @@
+{# Versements d'un membre pour un tour. Paramètres : row, round, tontine, can_collect, can_manage. #}
+{% load coti %}
+{% for c in row.contributions %}
+<div class="payment">
+    <div class="small">
+        <strong class="num">{{ c.amount|money:tontine.currency }}</strong>, {{ c.get_method_display }}, le {{ c.paid_on|date:"j M" }}{% if c.reference %}, réf. {{ c.reference }}{% endif %}
+        <br><span class="muted">saisi par {{ c.recorded_by.display_name }}{% if c.reviewed_by %}, confirmé par {{ c.reviewed_by.display_name }}{% endif %}</span>
+    </div>
+    {% if round.status == "OUVERT" and tontine.status == "ACTIVE" %}
+    <div class="actions">
+        {% if c.status == "EN_ATTENTE" %}
+            {% if can_collect %}
+            <form class="inline" method="post" action="{% url 'contribution_confirm' c.pk %}">{% csrf_token %}<button class="btn btn-success btn-sm">Confirmer {{ c.amount|money:tontine.currency }}</button></form>
+            <details>
+                <summary class="small">Rejeter</summary>
+                <form method="post" action="{% url 'contribution_reject' c.pk %}">
+                    {% csrf_token %}
+                    <input type="text" name="reason" placeholder="Motif (obligatoire)" aria-label="Motif du rejet" required maxlength="255">
+                    <button class="btn btn-danger btn-sm" style="margin-top:6px">Rejeter</button>
+                </form>
+            </details>
+            {% endif %}
+            {% if row.participation.user_id == request.user.pk %}
+            <form class="inline" method="post" action="{% url 'contribution_cancel' c.pk %}">{% csrf_token %}<button class="btn btn-secondary btn-sm">Annuler ma déclaration</button></form>
+            {% endif %}
+        {% elif can_manage %}
+            <details>
+                <summary class="small">Corriger</summary>
+                <form method="post" action="{% url 'contribution_cancel' c.pk %}">
+                    {% csrf_token %}
+                    <p class="small muted">Annule ce versement, puis saisis le bon. La correction est inscrite au journal.</p>
+                    <input type="text" name="reason" placeholder="Motif (obligatoire)" aria-label="Motif de la correction" required maxlength="255">
+                    <button class="btn btn-danger btn-sm" style="margin-top:6px">Annuler ce versement</button>
+                </form>
+            </details>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endfor %}

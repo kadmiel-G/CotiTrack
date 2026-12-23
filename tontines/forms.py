@@ -1,9 +1,30 @@
+from datetime import timedelta
+
 from django import forms
 from django.utils import timezone
 
 from accounts.models import User
 
 from .models import Contribution, Tontine
+from .money import parse_thousands
+
+CURRENCIES = [
+    ("XOF", "Franc CFA (FCFA)"),
+    ("XAF", "Franc CFA d'Afrique centrale (FCFA)"),
+    ("NGN", "Naira (NGN)"),
+    ("GHS", "Cedi (GHS)"),
+    ("EUR", "Euro (EUR)"),
+    ("USD", "Dollar (USD)"),
+]
+
+
+class AmountField(forms.DecimalField):
+    """Comprend « 10.000 » et « 10 000 » comme dix mille."""
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            value = parse_thousands(value)
+        return super().to_python(value)
 
 
 class DateInput(forms.DateInput):
@@ -14,6 +35,11 @@ class DateInput(forms.DateInput):
 
 
 class TontineForm(forms.ModelForm):
+    contribution_amount = AmountField(
+        label="Montant de la cotisation", max_digits=12, decimal_places=2,
+        widget=forms.NumberInput(attrs={"min": "1", "step": "1", "inputmode": "numeric"}),
+    )
+
     class Meta:
         model = Tontine
         fields = (
@@ -23,13 +49,16 @@ class TontineForm(forms.ModelForm):
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
             "start_date": DateInput(),
-            "contribution_amount": forms.NumberInput(attrs={"min": "1", "step": "1", "inputmode": "numeric"}),
+            "currency": forms.Select(choices=CURRENCIES),
         }
-        labels = {"currency": "Devise (code ISO, ex. XOF)"}
+        labels = {"currency": "Devise"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["contribution_amount"].required = True
+        # Une devise plus rare, choisie avant cette liste, reste proposée.
+        current = self.instance.currency
+        if current not in dict(CURRENCIES):
+            self.fields["currency"].widget.choices = [*CURRENCIES, (current, current)]
         self.fields["start_date"].required = True
         if self.instance.pk and not self.instance.is_draft:
             for name in ("contribution_amount", "currency", "frequency", "interval_days", "start_date"):
@@ -37,8 +66,14 @@ class TontineForm(forms.ModelForm):
 
     def clean_currency(self):
         value = (self.cleaned_data.get("currency") or "").strip().upper()
-        if len(value) != 3 or not value.isalpha():
-            raise forms.ValidationError("Utilise un code de devise à 3 lettres (XOF, XAF, EUR…).")
+        if value not in dict(CURRENCIES) and value != self.instance.currency:
+            raise forms.ValidationError("Choisis une devise de la liste.")
+        return value
+
+    def clean_start_date(self):
+        value = self.cleaned_data.get("start_date")
+        if value and "start_date" in self.changed_data and value < timezone.localdate() - timedelta(days=366):
+            raise forms.ValidationError("Cette date remonte à plus d'un an. Vérifie l'année.")
         return value
 
     def clean_contribution_amount(self):
@@ -59,7 +94,7 @@ class TontineForm(forms.ModelForm):
 class JoinForm(forms.Form):
     code = forms.CharField(
         label="Code d'invitation",
-        max_length=12,
+        max_length=20,
         widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "Ex. : K7M2QX9P"}),
     )
 
@@ -79,9 +114,19 @@ class AddMemberForm(forms.Form):
         return username
 
 
+class AddGuestForm(forms.Form):
+    name = forms.CharField(
+        label="Nom de la personne", max_length=150,
+        widget=forms.TextInput(attrs={"placeholder": "Ex. : Maman Léontine", "autocomplete": "off"}),
+    )
+
+
 class ContributionForm(forms.Form):
-    participation = forms.ChoiceField(label="Membre")
-    amount = forms.DecimalField(
+    participation = forms.ChoiceField(
+        label="Membre",
+        error_messages={"required": "Choisis le membre concerné.", "invalid_choice": "Choisis un membre de la liste."},
+    )
+    amount = AmountField(
         label="Montant", min_value=1, decimal_places=2, max_digits=12,
         widget=forms.NumberInput(attrs={"step": "1", "inputmode": "numeric"}),
     )
@@ -92,9 +137,12 @@ class ContributionForm(forms.Form):
         widget=forms.TextInput(attrs={"placeholder": "Ex. : ID de transaction Mobile Money"}),
     )
 
-    def __init__(self, *args, participations, default_amount=None, fixed_participation=None, **kwargs):
+    def __init__(self, *args, participations, default_amount=None, fixed_participation=None, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["participation"].choices = [(str(p.pk), p.user.username) for p in participations]
+        self.fields["participation"].choices = [("", "Choisis un membre")] + [
+            (str(p.pk), f"{p.user.display_name} (moi)" if p.user_id == getattr(user, "pk", None) else p.user.display_name)
+            for p in participations
+        ]
         if fixed_participation is not None:
             self.fields["participation"].initial = str(fixed_participation.pk)
             self.fields["participation"].widget = forms.HiddenInput()

@@ -6,6 +6,7 @@ module : il vérifie les règles, écrit dans une transaction et ajoute une
 entrée au journal d'audit. Les vues ne font qu'appeler ces fonctions.
 """
 
+import re
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -17,6 +18,10 @@ from django.utils import timezone
 from accounts.models import User
 
 from .models import AuditLog, Contribution, Participation, Round, Tontine
+from .money import format_money
+
+# Ce qui compte pour un tour : confirmé ou en attente (ni rejeté, ni annulé).
+LIVE_STATUSES = (Contribution.Status.PENDING, Contribution.Status.CONFIRMED)
 
 
 # ---------------------------------------------------------------------------
@@ -207,6 +212,19 @@ def set_suspended(tontine, user, suspended):
     return tontine
 
 
+@transaction.atomic
+def archive_tontine(tontine, user):
+    """Range une tontine terminée, ou un brouillon créé par erreur."""
+    _require(can_manage(tontine, user))
+    tontine = Tontine.objects.select_for_update().get(pk=tontine.pk)
+    if tontine.status not in (Tontine.Status.DRAFT, Tontine.Status.COMPLETED):
+        raise ValidationError("Seule une tontine en brouillon ou terminée peut être archivée.")
+    tontine.status = Tontine.Status.ARCHIVED
+    tontine.save(update_fields=["status", "updated_at"])
+    log(tontine, user, AuditLog.Action.TONTINE_ARCHIVED, "Tontine archivée.")
+    return tontine
+
+
 # ---------------------------------------------------------------------------
 # Membres
 # ---------------------------------------------------------------------------
@@ -216,6 +234,8 @@ def add_member(tontine, actor, new_user):
     """Ajout par l'organisateur, ou adhésion par code (actor == new_user)."""
     if actor != new_user:
         _require(can_manage(tontine, actor))
+    if tontine.status == Tontine.Status.ARCHIVED:
+        raise ValidationError("Cette tontine a été archivée par son organisateur.")
     if not tontine.is_draft:
         raise ValidationError(
             "On ne peut plus rejoindre cette tontine : elle a déjà été lancée."
@@ -239,8 +259,31 @@ def add_member(tontine, actor, new_user):
     return participation
 
 
+@transaction.atomic
+def add_guest(tontine, actor, name):
+    """Ajoute une personne sans smartphone ni compte. Son compte n'a pas de mot
+    de passe : personne ne peut s'y connecter, un collecteur saisit ses paiements."""
+    from accounts.names import available_username
+
+    _require(can_manage(tontine, actor))
+    name = " ".join(name.split())[:150]
+    username = available_username(name)
+    if not username:
+        raise ValidationError("Indique le nom de la personne, avec au moins une lettre.")
+    guest = User(username=username, first_name=name, role=User.Role.MEMBER)
+    guest.set_unusable_password()
+    guest.save()
+    return add_member(tontine, actor, guest)
+
+
+def find_by_code(code):
+    """Tolère les minuscules, les espaces et les tirets dans le code."""
+    cleaned = re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+    return Tontine.objects.select_related("created_by").filter(invite_code=cleaned).first()
+
+
 def join_by_code(user, code):
-    tontine = Tontine.objects.filter(invite_code=code.strip().upper()).first()
+    tontine = find_by_code(code)
     if tontine is None:
         raise ValidationError("Code d'invitation inconnu.")
     add_member(tontine, user, user)
@@ -317,7 +360,10 @@ def record_contribution(round_obj, actor, participation, *, amount=None, method,
     """
     Un membre déclare sa propre cotisation (en attente de confirmation), ou
     un collecteur l'enregistre pour un membre (confirmée directement).
+    Plusieurs versements sont possibles, sans dépasser le montant dû.
     """
+    # Verrou sur le tour : deux saisies simultanées ne dépassent pas le montant dû.
+    round_obj = Round.objects.select_for_update(of=("self",)).select_related("tontine").get(pk=round_obj.pk)
     tontine = round_obj.tontine
     if tontine.status != Tontine.Status.ACTIVE:
         raise ValidationError("La tontine n'est pas active.")
@@ -329,9 +375,23 @@ def record_contribution(round_obj, actor, participation, *, amount=None, method,
     collector = can_collect(tontine, actor)
     _require(collector or participation.user_id == actor.id)
 
-    amount = Decimal(amount) if amount not in (None, "") else tontine.contribution_amount
-    if amount is None or amount <= 0:
+    live = list(round_obj.contributions.filter(participation=participation, status__in=LIVE_STATUSES))
+    if any(c.status == Contribution.Status.PENDING for c in live):
+        raise ValidationError(
+            "Un versement de ce membre attend déjà une confirmation pour ce tour."
+        )
+    remaining = tontine.contribution_amount - sum((c.amount for c in live), Decimal("0"))
+    if remaining <= 0:
+        raise ValidationError("Ce membre a déjà tout payé pour ce tour.")
+
+    amount = Decimal(amount) if amount not in (None, "") else remaining
+    if amount <= 0:
         raise ValidationError("Le montant doit être supérieur à zéro.")
+    if amount > remaining:
+        raise ValidationError(
+            f"Il reste {format_money(remaining, tontine.currency)} à payer pour ce tour. "
+            "Pour payer d'avance, saisis le surplus sur le tour suivant."
+        )
     if paid_on > timezone.localdate():
         raise ValidationError("La date du paiement ne peut pas être dans le futur.")
 
@@ -357,14 +417,17 @@ def record_contribution(round_obj, actor, participation, *, amount=None, method,
             contribution.save()
     except IntegrityError:
         raise ValidationError(
-            "Une cotisation est déjà enregistrée pour ce membre sur ce tour."
+            "Un versement de ce membre attend déjà une confirmation pour ce tour."
         ) from None
 
     who = participation.user.username
+    label = format_money(amount, tontine.currency)
+    if amount < remaining:
+        label += f", reste {format_money(remaining - amount, tontine.currency)}"
     if confirm_now:
-        message = f"Cotisation de {who} enregistrée et confirmée ({amount} {tontine.currency}, tour {round_obj.number})."
+        message = f"Cotisation de {who} enregistrée et confirmée ({label}, tour {round_obj.number})."
     else:
-        message = f"{who} a déclaré sa cotisation ({amount} {tontine.currency}, tour {round_obj.number})."
+        message = f"{who} a déclaré sa cotisation ({label}, tour {round_obj.number})."
     log(tontine, actor, AuditLog.Action.CONTRIBUTION_RECORDED, message)
     return contribution
 
@@ -395,10 +458,56 @@ def review_contribution(contribution, actor, *, approve, reason=""):
     number = contribution.round.number
     if approve:
         log(tontine, actor, AuditLog.Action.CONTRIBUTION_CONFIRMED,
-            f"Cotisation de {who} confirmée (tour {number}).")
+            f"Cotisation de {who} confirmée ({format_money(contribution.amount, tontine.currency)}, tour {number}).")
     else:
         log(tontine, actor, AuditLog.Action.CONTRIBUTION_REJECTED,
             f"Cotisation de {who} rejetée (tour {number}) : {contribution.rejection_reason}")
+    return contribution
+
+
+@transaction.atomic
+def cancel_contribution(contribution, actor, reason=""):
+    """
+    Corrige une erreur de saisie tant que le tour est ouvert :
+    - le membre annule sa propre déclaration encore en attente ;
+    - l'organisateur annule une cotisation confirmée, avec un motif.
+    La ligne est conservée et l'annulation inscrite au journal.
+    """
+    round_obj = Round.objects.select_for_update(of=("self",)).select_related("tontine").get(
+        pk=contribution.round_id
+    )
+    contribution = Contribution.objects.select_for_update(of=("self",)).select_related(
+        "participation__user"
+    ).get(pk=contribution.pk)
+    tontine = round_obj.tontine
+    mine = contribution.participation.user_id == actor.id
+    reason = reason.strip()[:255]
+
+    if contribution.status == Contribution.Status.PENDING:
+        _require(mine)
+    else:
+        _require(can_manage(tontine, actor))
+        if contribution.status != Contribution.Status.CONFIRMED:
+            raise ValidationError("Cette cotisation est déjà rejetée ou annulée.")
+        if not reason:
+            raise ValidationError("Indique le motif de la correction.")
+    if tontine.status != Tontine.Status.ACTIVE:
+        raise ValidationError("La tontine n'est pas active.")
+    if not round_obj.is_open:
+        raise ValidationError("Ce tour est clôturé : ses cotisations ne changent plus.")
+
+    contribution.status = Contribution.Status.CANCELLED
+    contribution.reviewed_by = actor
+    contribution.reviewed_at = timezone.now()
+    contribution.rejection_reason = reason
+    contribution.save(update_fields=["status", "reviewed_by", "reviewed_at", "rejection_reason"])
+
+    message = (
+        f"Cotisation de {contribution.participation.user.username} annulée "
+        f"({format_money(contribution.amount, tontine.currency)}, tour {round_obj.number})"
+    )
+    log(tontine, actor, AuditLog.Action.CONTRIBUTION_CANCELLED,
+        f"{message} : {reason}" if reason else f"{message}.")
     return contribution
 
 
@@ -412,6 +521,9 @@ def close_round(round_obj, actor):
         raise ValidationError("La tontine n'est pas active.")
     if not round_obj.is_open:
         raise ValidationError("Ce tour est déjà clôturé.")
+    earlier = tontine.rounds.filter(status=Round.Status.OPEN, number__lt=round_obj.number).first()
+    if earlier:
+        raise ValidationError(f"Clôture d'abord le tour {earlier.number}.")
     if round_obj.contributions.filter(status=Contribution.Status.PENDING).exists():
         raise ValidationError("Des cotisations attendent encore une confirmation.")
 
@@ -422,12 +534,18 @@ def close_round(round_obj, actor):
     round_obj.save(update_fields=["status", "closed_at", "closed_by"])
 
     message = (
-        f"Tour {round_obj.number} clôturé : {status['collected']} {tontine.currency} remis à "
+        f"Tour {round_obj.number} clôturé : {format_money(status['collected'], tontine.currency)} remis à "
         f"{round_obj.beneficiary.user.username}."
     )
     if status["unpaid"]:
         names = ", ".join(p.user.username for p in status["unpaid"])
         message += f" Impayés : {names}."
+    if status["partial"]:
+        names = ", ".join(
+            f"{row['participation'].user.username} (reste {format_money(row['remaining'], tontine.currency)})"
+            for row in status["partial"]
+        )
+        message += f" Incomplets : {names}."
     log(tontine, actor, AuditLog.Action.ROUND_CLOSED, message)
 
     if not tontine.rounds.filter(status=Round.Status.OPEN).exists():
@@ -437,34 +555,76 @@ def close_round(round_obj, actor):
     return round_obj
 
 
+@transaction.atomic
+def confirm_receipt(round_obj, actor):
+    """Le bénéficiaire confirme avoir reçu la cagnotte d'un tour clôturé."""
+    round_obj = Round.objects.select_for_update(of=("self",)).select_related(
+        "tontine", "beneficiary__user"
+    ).get(pk=round_obj.pk)
+    _require(round_obj.beneficiary.user_id == actor.id)
+    if round_obj.is_open:
+        raise ValidationError("Ce tour n'est pas encore clôturé.")
+    if round_obj.received_at:
+        raise ValidationError("Tu as déjà confirmé la réception de cette cagnotte.")
+    round_obj.received_at = timezone.now()
+    round_obj.save(update_fields=["received_at"])
+    log(round_obj.tontine, actor, AuditLog.Action.POT_RECEIVED,
+        f"{actor.username} confirme avoir reçu la cagnotte du tour {round_obj.number}.")
+    return round_obj
+
+
 # ---------------------------------------------------------------------------
 # Lecture : états et tableau de bord
 # ---------------------------------------------------------------------------
 
 def round_status(round_obj):
-    """Situation d'un tour : qui a payé, qui est en attente, qui manque."""
+    """Situation d'un tour : qui a tout payé, une partie, qui attend, qui manque."""
+    due = round_obj.tontine.contribution_amount or Decimal("0")
     members = list(
         round_obj.tontine.active_participations().select_related("user")
     )
-    live = {
-        c.participation_id: c
-        for c in round_obj.contributions.exclude(status=Contribution.Status.REJECTED)
-    }
-    confirmed = [p for p in members if p.pk in live and live[p.pk].status == Contribution.Status.CONFIRMED]
-    pending = [p for p in members if p.pk in live and live[p.pk].status == Contribution.Status.PENDING]
-    unpaid = [p for p in members if p.pk not in live]
-    collected = sum(
-        (live[p.pk].amount for p in confirmed), Decimal("0")
-    )
-    expected = (round_obj.tontine.contribution_amount or Decimal("0")) * len(members)
+    live = {}
+    for c in round_obj.contributions.filter(status__in=LIVE_STATUSES).select_related(
+        "recorded_by", "reviewed_by"
+    ).order_by("recorded_at", "id"):
+        live.setdefault(c.participation_id, []).append(c)
+
+    rows = []
+    for participation in members:
+        contributions = live.get(participation.pk, [])
+        paid = sum(
+            (c.amount for c in contributions if c.status == Contribution.Status.CONFIRMED), Decimal("0")
+        )
+        pending = any(c.status == Contribution.Status.PENDING for c in contributions)
+        if paid >= due and paid > 0:
+            state = "paid"
+        elif pending:
+            state = "pending"
+        else:
+            state = "partial" if paid else "unpaid"
+        rows.append({
+            "participation": participation,
+            "contributions": contributions,
+            "paid": paid,
+            "remaining": max(due - paid, Decimal("0")),
+            "state": state,
+        })
+
+    def in_state(state):
+        return [row["participation"] for row in rows if row["state"] == state]
+
+    collected = sum((row["paid"] for row in rows), Decimal("0"))
     return {
         "members": members,
-        "contributions": live,
-        "confirmed": confirmed,
-        "pending": pending,
-        "unpaid": unpaid,
+        "rows": rows,
+        "due": due,
+        "confirmed": in_state("paid"),
+        "pending": in_state("pending"),
+        "unpaid": in_state("unpaid"),
+        "partial": [row for row in rows if row["state"] == "partial"],
         "collected": collected,
-        "expected": expected,
+        "expected": due * len(members),
+        "missing": sum((row["remaining"] for row in rows), Decimal("0")),
         "is_late": round_obj.is_open and round_obj.due_date < timezone.localdate(),
     }
 
@@ -486,7 +646,7 @@ def dashboard_data(user):
         .values("n")
     )
     tontines = list(
-        visible_tontines(user).annotate(
+        visible_tontines(user).exclude(status=Tontine.Status.ARCHIVED).annotate(
             members_count=Coalesce(Subquery(members_count), 0)
         )
     )
@@ -494,21 +654,51 @@ def dashboard_data(user):
         user=user, status=Participation.Status.ACTIVE
     )
 
-    # Tours ouverts et échus pour lesquels je n'ai aucune cotisation valide.
-    my_late = []
+    # Tours ouverts et échus que je n'ai pas fini de payer (hors versement en attente).
+    my_late, my_today = [], []
     for participation in my_participations.select_related("tontine"):
         if participation.tontine.status != Tontine.Status.ACTIVE:
             continue
         rounds = participation.tontine.rounds.filter(
             status=Round.Status.OPEN, due_date__lte=today
         ).exclude(
-            contributions__participation=participation,
-            contributions__status__in=[
-                Contribution.Status.PENDING,
-                Contribution.Status.CONFIRMED,
-            ],
-        )
-        my_late.extend(rounds.select_related("tontine", "beneficiary__user"))
+            contributions__in=Contribution.objects.filter(
+                participation=participation, status=Contribution.Status.PENDING
+            )
+        ).annotate(
+            my_paid=Coalesce(
+                Sum("contributions__amount", filter=Q(
+                    contributions__participation=participation,
+                    contributions__status=Contribution.Status.CONFIRMED,
+                )),
+                Decimal("0"),
+            )
+        ).filter(my_paid__lt=participation.tontine.contribution_amount)
+        for round_obj in rounds.select_related("tontine", "beneficiary__user"):
+            round_obj.my_remaining = participation.tontine.contribution_amount - round_obj.my_paid
+            (my_late if round_obj.due_date < today else my_today).append(round_obj)
+
+    # Mes versements rejetés que je n'ai pas encore refaits (le plus récent par tour).
+    my_rejected = {}
+    for c in Contribution.objects.filter(
+        participation__in=my_participations,
+        status=Contribution.Status.REJECTED,
+        round__status=Round.Status.OPEN,
+        round__tontine__status=Tontine.Status.ACTIVE,
+    ).select_related("round__tontine").order_by("-recorded_at"):
+        redone = Contribution.objects.filter(
+            round=c.round, participation=c.participation,
+            status__in=LIVE_STATUSES, recorded_at__gt=c.recorded_at,
+        ).exists()
+        if not redone:
+            my_rejected.setdefault(c.round_id, c)
+
+    # Cagnottes remises, d'après le collecteur, dont je n'ai pas confirmé la réception.
+    to_acknowledge = (
+        Round.objects.filter(
+            beneficiary__user=user, status=Round.Status.CLOSED, received_at__isnull=True
+        ).select_related("tontine").order_by("-closed_at")
+    )
 
     collect_tontine_ids = [t.id for t in tontines if can_collect(t, user)]
     to_review = (
@@ -538,6 +728,9 @@ def dashboard_data(user):
     return {
         "tontines": tontines,
         "my_late": sorted(my_late, key=lambda r: r.due_date),
+        "my_today": my_today,
+        "my_rejected": list(my_rejected.values()),
+        "to_acknowledge": list(to_acknowledge),
         "to_review": list(to_review[:20]),
         "to_review_count": to_review.count(),
         "total_paid": total_paid,

@@ -2,6 +2,7 @@
  * Règles d'accès — miroir exact de tontines/services.py côté Django.
  * Toute modification ici doit être reportée là-bas, et inversement.
  */
+import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../common/current-user.js';
 
 export const TontineStatus = {
@@ -22,6 +23,7 @@ export const ContributionStatus = {
   PENDING: 'EN_ATTENTE',
   CONFIRMED: 'CONFIRMEE',
   REJECTED: 'REJETEE',
+  CANCELLED: 'ANNULEE',
 } as const;
 export const ContributionMethods = [
   'ESPECES',
@@ -29,6 +31,29 @@ export const ContributionMethods = [
   'VIREMENT',
   'AUTRE',
 ] as const;
+
+/** Compte pour un tour : ni rejeté, ni annulé. */
+export function isLive(status: string): boolean {
+  return (
+    status === ContributionStatus.PENDING ||
+    status === ContributionStatus.CONFIRMED
+  );
+}
+
+/** Situation d'un membre pour un tour (voir round_status côté Django). */
+export function paymentState(
+  due: Prisma.Decimal,
+  paid: Prisma.Decimal,
+  hasPending: boolean,
+): string {
+  if (paid.gt(0) && paid.gte(due)) {
+    return 'CONFIRMEE';
+  }
+  if (hasPending) {
+    return 'EN_ATTENTE';
+  }
+  return paid.gt(0) ? 'PARTIEL' : 'NON_PAYE';
+}
 
 export interface TontineAccessInfo {
   created_by_id: bigint;

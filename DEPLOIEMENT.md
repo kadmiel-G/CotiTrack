@@ -102,5 +102,9 @@ la page explique simplement de contacter l'administrateur.
 | `EMAIL_USE_TLS` | `true` | Chiffrement de la connexion |
 | `DEFAULT_FROM_EMAIL` | `CotiTrack <contact@ton-domaine>` | Adresse d'expéditeur (validée chez le fournisseur) |
 
+Renseigne aussi `SUPPORT_WHATSAPP` (ton numéro au format international, ex.
+`2290197000000`) : la page affiche alors un lien pour t'écrire sur WhatsApp.
+C'est la seule issue pour les membres inscrits sans adresse e-mail.
+
 « Rester connecté 48 h sur cet appareil » garde la session ouverte 48 heures au
 plus, puis il faut se reconnecter ; la durée se change avec `REMEMBER_ME_HOURS`.

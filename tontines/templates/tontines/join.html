@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% load coti %}
 {% block title %}Rejoindre une tontine{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Rejoindre une tontine</h1><p>Demande le code d'invitation à l'organisateur de la tontine.</p></div></div>
+<div class="page-head"><div><h1>Rejoindre une tontine</h1><p>{% if invited %}{{ invited.created_by.display_name }} t'invite dans <strong>{{ invited.name }}</strong> : {{ invited.contribution_amount|money:invited.currency }} par membre, {{ invited.get_frequency_display|lower }}.{% else %}Demande le code d'invitation à l'organisateur de la tontine.{% endif %}</p></div></div>
 <section class="card form-narrow">
     <form method="post">
         {% csrf_token %}

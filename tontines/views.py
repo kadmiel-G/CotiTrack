@@ -2,14 +2,16 @@ from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import services
-from .forms import AddMemberForm, ContributionForm, JoinForm, RejectForm, TontineForm
+from .forms import AddGuestForm, AddMemberForm, ContributionForm, JoinForm, RejectForm, TontineForm
 from .models import Contribution, Participation, Round, Tontine
 
 
@@ -137,21 +139,33 @@ def tontine_detail(request, pk):
         "my_participation": services.get_participation(tontine, user),
         "activation_problems": services.activation_problems(tontine) if tontine.is_draft else [],
         "add_member_form": AddMemberForm(),
+        "add_guest_form": AddGuestForm(),
+        "can_archive": tontine.status in (Tontine.Status.DRAFT, Tontine.Status.COMPLETED),
+        "invite_url": request.build_absolute_uri(f"{reverse('tontine_join')}?code={tontine.invite_code}"),
         "roles": Participation.Role.choices,
         "recent_logs": tontine.audit_logs.select_related("actor")[:8],
     }
     return render(request, "tontines/tontine_detail.html", context)
 
 
-@login_required
 @handle_validation
 def tontine_join(request):
+    """Rejoindre avec un code. Le lien d'invitation montre le groupe avant l'inscription."""
+    invited = services.find_by_code(request.GET.get("code"))
+    if not request.user.is_authenticated:
+        if request.method == "GET" and invited and invited.status != Tontine.Status.ARCHIVED:
+            return render(request, "tontines/invitation.html", {
+                "tontine": invited, "members_count": invited.active_participations().count(),
+            })
+        return redirect_to_login(request.get_full_path())
+    if request.method == "GET" and invited and services.get_participation(invited, request.user):
+        return redirect("tontine_detail", pk=invited.pk)
     form = JoinForm(request.POST or request.GET or None)
     if request.method == "POST" and form.is_valid():
         tontine = services.join_by_code(request.user, form.cleaned_data["code"])
         messages.success(request, f"Bienvenue dans « {tontine.name} » !")
         return redirect("tontine_detail", pk=tontine.pk)
-    return render(request, "tontines/join.html", {"form": form})
+    return render(request, "tontines/join.html", {"form": form, "invited": invited})
 
 
 @login_required
@@ -173,6 +187,16 @@ def tontine_suspend(request, pk):
     services.set_suspended(tontine, request.user, suspend)
     messages.success(request, "Tontine suspendue." if suspend else "Tontine reprise.")
     return redirect("tontine_detail", pk=pk)
+
+
+@login_required
+@require_POST
+@handle_validation
+def tontine_archive(request, pk):
+    tontine = get_visible_tontine(request.user, pk)
+    services.archive_tontine(tontine, request.user)
+    messages.success(request, f"« {tontine.name} » est archivée.")
+    return redirect("tontine_list")
 
 
 @login_required
@@ -202,6 +226,22 @@ def member_add(request, pk):
         raise ValidationError(form.errors["username"])
     services.add_member(tontine, request.user, form.user)
     messages.success(request, f"{form.user.username} a été ajouté.")
+    return redirect("tontine_detail", pk=pk)
+
+
+@login_required
+@require_POST
+@handle_validation
+def guest_add(request, pk):
+    """Ajoute une personne sans smartphone, par son seul nom."""
+    tontine = get_visible_tontine(request.user, pk)
+    form = AddGuestForm(request.POST)
+    if not form.is_valid():
+        raise ValidationError(form.errors["name"])
+    participation = services.add_guest(tontine, request.user, form.cleaned_data["name"])
+    messages.success(
+        request, f"{participation.user.display_name} fait maintenant partie du groupe. Un collecteur saisira ses paiements."
+    )
     return redirect("tontine_detail", pk=pk)
 
 
@@ -261,21 +301,36 @@ def order_shuffle(request, pk):
 # Tours et cotisations
 # ---------------------------------------------------------------------------
 
-def _contribution_form(round_obj, user, data=None):
+def _contribution_form(round_obj, user, data=None, status=None):
+    """Formulaire de versement. À l'affichage (status fourni), on ne propose que
+    les membres qui doivent encore quelque chose et n'attendent pas de confirmation."""
     tontine = round_obj.tontine
     collector = services.can_collect(tontine, user)
-    participations = list(tontine.active_participations().select_related("user"))
     mine = services.get_participation(tontine, user)
+    if not collector and not mine:
+        return None
+    payable = None
+    if status is not None:
+        payable = {
+            row["participation"].pk: row["remaining"]
+            for row in status["rows"] if row["state"] in ("unpaid", "partial")
+        }
     if collector:
+        participations = [
+            p for p in tontine.active_participations().select_related("user")
+            if payable is None or p.pk in payable
+        ]
+        if not participations:
+            return None
         return ContributionForm(
-            data, participations=participations, default_amount=tontine.contribution_amount
+            data, participations=participations, default_amount=tontine.contribution_amount, user=user
         )
-    if mine:
-        return ContributionForm(
-            data, participations=[mine], default_amount=tontine.contribution_amount,
-            fixed_participation=mine,
-        )
-    return None
+    if payable is not None and mine.pk not in payable:
+        return None
+    return ContributionForm(
+        data, participations=[mine], fixed_participation=mine,
+        default_amount=payable[mine.pk] if payable is not None else tontine.contribution_amount,
+    )
 
 
 @login_required
@@ -283,23 +338,24 @@ def round_detail(request, pk):
     round_obj = get_visible_round(request.user, pk)
     tontine = round_obj.tontine
     status = services.round_status(round_obj)
-    rows = []
-    for participation in status["members"]:
-        rows.append({
-            "participation": participation,
-            "contribution": status["contributions"].get(participation.pk),
-        })
     can_record = tontine.status == Tontine.Status.ACTIVE and round_obj.is_open
     context = {
         "round": round_obj,
         "tontine": tontine,
         "status": status,
-        "rows": rows,
+        "can_manage": services.can_manage(tontine, request.user),
+        "my_row": next(
+            (r for r in status["rows"] if r["participation"].user_id == request.user.pk), None
+        ),
+        "is_beneficiary": round_obj.beneficiary.user_id == request.user.pk,
+        "earlier_open": tontine.rounds.filter(
+            status=Round.Status.OPEN, number__lt=round_obj.number
+        ).first(),
         "can_collect": services.can_collect(tontine, request.user),
-        "form": _contribution_form(round_obj, request.user) if can_record else None,
+        "form": _contribution_form(round_obj, request.user, status=status) if can_record else None,
         "reject_form": RejectForm(),
         "rejected": round_obj.contributions.filter(
-            status=Contribution.Status.REJECTED
+            status__in=[Contribution.Status.REJECTED, Contribution.Status.CANCELLED]
         ).select_related("participation__user", "reviewed_by"),
         "previous_round": tontine.rounds.filter(number=round_obj.number - 1).first(),
         "next_round": tontine.rounds.filter(number=round_obj.number + 1).first(),
@@ -365,6 +421,26 @@ def contribution_reject(request, pk):
     services.review_contribution(contribution, request.user, approve=False, reason=reason)
     messages.success(request, "Cotisation rejetée. Le membre peut la déclarer à nouveau.")
     return safe_next(request) or redirect("round_detail", pk=contribution.round_id)
+
+
+@login_required
+@require_POST
+@handle_validation
+def contribution_cancel(request, pk):
+    contribution = _get_contribution(request.user, pk)
+    services.cancel_contribution(contribution, request.user, request.POST.get("reason", ""))
+    messages.success(request, "Cotisation annulée. Tu peux la saisir à nouveau.")
+    return redirect("round_detail", pk=contribution.round_id)
+
+
+@login_required
+@require_POST
+@handle_validation
+def round_receive(request, pk):
+    round_obj = get_visible_round(request.user, pk)
+    services.confirm_receipt(round_obj, request.user)
+    messages.success(request, "Merci ! La réception de la cagnotte est inscrite au journal.")
+    return safe_next(request) or redirect("round_detail", pk=pk)
 
 
 @login_required
