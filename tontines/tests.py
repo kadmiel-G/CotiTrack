@@ -767,6 +767,25 @@ class HiveTests(Fixture):
         self.assertContains(response, 'class="cell cell-late cell-receives"', count=1)
         self.assertContains(response, "en retard")
 
+    def test_each_paid_member_sends_a_coin_to_the_pot(self):
+        round_obj = self.launch()
+        self.assertNotContains(self.page(), 'class="coin"')
+        services.record_contribution(
+            round_obj, self.org, self.part(self.bob), method="ESPECES", paid_on=timezone.localdate()
+        )
+        self.assertContains(self.page(), 'class="coin"', count=1)
+        self.assertContains(self.page(), "--beat: 8.00s")
+
+    def test_partial_cell_is_filled_to_the_paid_share(self):
+        round_obj = self.launch()
+        round_obj.due_date = timezone.localdate() + timedelta(days=3)
+        round_obj.save()
+        services.record_contribution(
+            round_obj, self.org, self.part(self.bob), amount=Decimal("4000"),
+            method="ESPECES", paid_on=timezone.localdate(),
+        )
+        self.assertContains(self.page(), "--share: 0.40")
+
     def test_positions_are_not_localised(self):
         self.launch()
         self.assertContains(self.page(), "--x: 0.5; --y: 0")

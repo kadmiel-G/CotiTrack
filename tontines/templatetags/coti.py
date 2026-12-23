@@ -140,13 +140,40 @@ def _rows(count):
     return places[:count]
 
 
+# Animation : durée d'un aller des pièces, et nombre de départs différents.
+COIN_CYCLE = 8
+COIN_SLOTS = 5
+
+
+def _share(paid, due):
+    """Part déjà payée, entre 0 et 1, en texte pour le style."""
+    return f"{min(paid / due, 1):.2f}" if due else "0"
+
+
+def _coins(cells, center):
+    """Une pièce par membre à jour : elle part de sa cellule vers la cagnotte, au
+    centre de la fleur ou, dans un grand groupe, chez la personne qui la reçoit."""
+    target = center or next(((c["x"], c["y"]) for c in cells if c["receives"]), None)
+    paid = [c for c in cells if c["state"] == "paid" and (c["x"], c["y"]) != target]
+    if not target or not paid:
+        return [], ""
+    slots = min(len(paid), COIN_SLOTS)
+    beat = f"{COIN_CYCLE / slots:.2f}"
+    coins = []
+    for rank, cell in enumerate(paid):
+        cell["delay"] = f"{(rank % slots) * COIN_CYCLE / slots:.2f}"
+        coins.append({"x": cell["x"], "y": cell["y"], "to_x": target[0], "to_y": target[1], "delay": cell["delay"]})
+    return coins, beat
+
+
 @register.inclusion_tag("tontines/_hive.html")
 def hive(participations, status=None, beneficiary=None, currency=""):
     """La ruche : une cellule par membre, bordée selon l'état de sa cotisation."""
     participations = list(participations)
-    states = {}
+    states, shares = {}, {}
     if status:
         for row in status["rows"]:
+            shares[row["participation"].pk] = _share(row["paid"], status["due"])
             state = row["state"]
             if status["is_late"] and state in ("unpaid", "partial"):
                 state = "late"
@@ -162,16 +189,18 @@ def hive(participations, status=None, beneficiary=None, currency=""):
             "label": HIVE_LABELS[states.get(p.pk, "none")],
             "receives": beneficiary is not None and p.pk == beneficiary.pk,
             # En texte : un nombre serait écrit « 0,5 » en français et casserait le style.
-            "x": str(x), "y": str(y),
+            "x": str(x), "y": str(y), "share": shares.get(p.pk, "0"),
         }
         for p, (x, y) in zip(shown, places)
     ]
+    center = 1 if count > 2 else 0
+    coins, beat = _coins(cells, ("1", str(center)) if flower else None)
     last = places[-1] if places else (0, 0)
     return {
         "cells": cells, "count": count, "flower": flower, "extra": extra,
         "extra_x": str(last[0]), "extra_y": str(last[1]),
         "rows": (3 if count > 2 else 1) if flower else last[1] + 1,
-        "center_row": 1 if count > 2 else 0,
+        "center_row": center, "coins": coins, "cycle": COIN_CYCLE, "beat": beat,
         "status": status, "beneficiary": beneficiary, "currency": currency,
         "present": [s for s in ("paid", "pending", "partial", "unpaid", "late") if s in states.values()],
         "labels": HIVE_LABELS,
@@ -192,7 +221,9 @@ def example_hive():
         }
         for (name, portrait, state), (x, y) in zip(people, _FLOWER[6])
     ]
+    coins, beat = _coins(cells, ("1", "1"))
     return {
+        "coins": coins, "cycle": COIN_CYCLE, "beat": beat,
         "cells": cells, "count": 6, "flower": True, "extra": 0, "rows": 3, "center_row": 1,
         "status": {"collected": 40000, "expected": 60000}, "currency": "XOF",
         "present": ["paid", "pending", "unpaid"],

@@ -670,7 +670,6 @@ details[open] summary { margin-bottom: 12px; }
 
 /* La ruche s'assemble une seule fois, case après case. */
 @media (prefers-reduced-motion: no-preference) {
-  .cell { animation: cell-in .42s cubic-bezier(.2, .9, .3, 1.2) calc(var(--i, 15) * 45ms) backwards; }
   @keyframes cell-in { from { opacity: 0; transform: scale(.5); } }
 }
 
@@ -817,3 +816,56 @@ html[data-theme="dark"] .drawer::backdrop { background: rgb(0 0 0 / .65); }
 .my-state { margin: 0 0 12px; font-weight: 700; }
 .my-state.is-paid { color: var(--green); }
 .card[id] .btn-sm { min-height: 44px; }
+
+/* --- La ruche en mouvement ------------------------------------------------------
+   Un mouvement par état, pour le lire sans la légende. Seuls transform et opacity
+   bougent, pour rester fluide sur un petit téléphone. Sans animation, chaque
+   élément garde une position qui a du sens. */
+.cell-edge { position: relative; overflow: hidden; }
+.cell-edge > * { grid-area: 1 / 1; }
+.cell-edge .face { position: relative; }
+/* Incomplet : le bord se remplit de bleu, à hauteur de ce qui est déjà payé. */
+.cell-partial .cell-edge::before { content: ""; position: absolute; inset: 0; background: var(--fill); transform-origin: bottom; transform: scaleY(var(--share, 0)); }
+/* En attente : une lumière fait le tour, comme un sablier. */
+.cell-pending .cell-edge::before { content: ""; position: absolute; inset: -25%; background: conic-gradient(#0057e6 0 18%, transparent 42%); }
+/* Reçoit la cagnotte : un reflet passe sur l'or. */
+.cell-receives .cell-edge::before { content: ""; position: absolute; inset: 0; transform: translateX(-110%); background: linear-gradient(105deg, transparent 30%, #fff 50%, transparent 70%); }
+.coin { position: absolute; z-index: 40; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; opacity: 0; pointer-events: none;
+  background: #f5b82e; border: 2px solid #fff; box-shadow: 0 1px 4px #02134266;
+  left: calc(var(--x) * (var(--w) + var(--gap)) + var(--w) / 2); top: calc(var(--y) * var(--step) + var(--h) / 2);
+  --go-x: calc((var(--to-x) - var(--x)) * (var(--w) + var(--gap))); --go-y: calc((var(--to-y) - var(--y)) * var(--step)); }
+/* Chaque nom passe devant la cellule suivante et devant le centre. */
+.cell { z-index: calc(30 - var(--i, 29)); }
+.hive-center { z-index: 0; }
+.hive-pause { display: block; margin: 8px auto 0; min-height: 44px; padding: 0 14px; border: 0; background: none; color: var(--ink-soft); font: 600 .85rem var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.hive-pause[hidden] { display: none; }
+.hive.is-paused *, .hive.is-paused *::before { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .hive { --start: 1.4s; }
+  /* Toute la ruche respire, en vague d'une cellule à l'autre. */
+  .cell { animation: cell-in .42s cubic-bezier(.2, .9, .3, 1.2) calc(var(--i, 15) * 45ms) backwards, cell-float 4.8s ease-in-out calc(var(--start) + var(--i, 15) * .3s) infinite; }
+  .cell-paid.has-coin .cell-edge { animation: cell-give var(--cycle) ease-in-out calc(var(--start) + var(--delay)) infinite; }
+  .coin { animation: coin-go var(--cycle) cubic-bezier(.45, 0, .6, 1) calc(var(--start) + var(--delay)) infinite; }
+  /* La cagnotte bat à l'arrivée de chaque pièce (16 % du cycle après le départ). */
+  .hive[style*="--beat"] .hive-center, .hive-rows[style*="--beat"] .cell-receives .cell-edge { animation: pot-beat var(--beat) ease-out calc(var(--start) + var(--cycle) * .16) infinite; }
+  .cell-pending .cell-edge::before { animation: edge-turn 2.8s linear infinite; }
+  .cell-partial .cell-edge::before { animation: edge-fill 4s ease-in-out var(--start) infinite; }
+  .cell-unpaid .face { animation: face-sleep 4.2s ease-in-out calc(var(--start) + var(--i, 0) * .4s) infinite; }
+  .cell-late .cell-edge { animation: cell-shake 3.6s ease-in-out calc(var(--start) + var(--i, 0) * .25s) infinite; }
+  .cell-receives .cell-edge::before { animation: gold-shine 3.4s ease-in-out var(--start) infinite; }
+}
+@keyframes cell-float { 50% { transform: translateY(-4px); } }
+@keyframes cell-give { 0%, 14%, 100% { transform: none; } 3% { transform: scale(.92); } 8% { transform: scale(1.05); } }
+@keyframes coin-go {
+  0% { opacity: 0; transform: scale(.4); }
+  4% { opacity: 1; transform: translateY(-10px) scale(1.15); }
+  15% { opacity: 1; transform: translate(var(--go-x), var(--go-y)) scale(1); }
+  17%, 100% { opacity: 0; transform: translate(var(--go-x), var(--go-y)) scale(.3); }
+}
+@keyframes pot-beat { 0%, 40%, 100% { transform: none; } 12% { transform: scale(1.06); } }
+@keyframes edge-turn { to { transform: rotate(1turn); } }
+@keyframes edge-fill { 0%, 100% { transform: scaleY(0); } 45%, 75% { transform: scaleY(var(--share, 0)); } }
+@keyframes face-sleep { 50% { opacity: .55; transform: scale(.95); } }
+@keyframes cell-shake { 0%, 76%, 100% { transform: none; } 80%, 88%, 96% { transform: rotate(-5deg) scale(1.03); } 84%, 92% { transform: rotate(5deg) scale(1.03); } }
+@keyframes gold-shine { 0%, 35% { transform: translateX(-110%); } 75%, 100% { transform: translateX(110%); } }
+html[data-motion="reduce"] .hive-pause { display: none; }

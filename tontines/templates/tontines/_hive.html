@@ -3,16 +3,17 @@
 {% if not flower and status %}
     <p class="hive-total"><strong class="num">{{ status.collected|money:currency }}</strong> <span class="num">sur {{ status.expected|money:currency }}</span></p>
 {% endif %}
-    <div class="hive {% if flower %}hive-flower{% else %}hive-rows{% endif %}" style="--rows: {{ rows }}">
+    <div class="hive {% if flower %}hive-flower{% else %}hive-rows{% endif %}" style="--rows: {{ rows }}; --cycle: {{ cycle }}s{% if beat %}; --beat: {{ beat }}s{% endif %}" data-hive>
         <ul aria-label="Membres de la tontine">
         {% for cell in cells %}
-            <li class="cell cell-{{ cell.state }}{% if cell.receives %} cell-receives{% endif %}" style="--x: {{ cell.x }}; --y: {{ cell.y }}; --i: {{ forloop.counter0 }}">
+            <li class="cell cell-{{ cell.state }}{% if cell.receives %} cell-receives{% endif %}{% if cell.delay %} has-coin{% endif %}" style="--x: {{ cell.x }}; --y: {{ cell.y }}; --i: {{ forloop.counter0 }}; --share: {{ cell.share }}{% if cell.delay %}; --delay: {{ cell.delay }}s{% endif %}">
                 <span class="hex cell-edge">{% user_face cell.user %}</span>
                 <span class="cell-name"><b>{{ cell.user.display_name }}</b>{% if cell.label %}<small>{{ cell.label }}</small>{% endif %}{% if cell.receives %}<span class="sr-only">, reçoit la cagnotte</span>{% endif %}</span>
             </li>
         {% endfor %}
         {% if extra %}<li class="cell cell-more" style="--x: {{ extra_x }}; --y: {{ extra_y }}"><span class="hex cell-edge"><b>+{{ extra }}</b></span></li>{% endif %}
         </ul>
+        {% for coin in coins %}<i class="coin" aria-hidden="true" style="--x: {{ coin.x }}; --y: {{ coin.y }}; --to-x: {{ coin.to_x }}; --to-y: {{ coin.to_y }}; --delay: {{ coin.delay }}s"></i>{% endfor %}
         {% if flower %}
         <p class="hex hive-center" style="--y: {{ center_row }}">
             {% if status %}<strong class="num">{{ status.collected|money }}</strong><small class="num">sur {{ status.expected|money:currency }}</small>
@@ -30,4 +31,5 @@
         <li><i class="is-star"></i>Reçoit la cagnotte</li>
     </ul>
 {% endif %}
+    <button type="button" class="hive-pause" data-hive-pause hidden>Arrêter l'animation</button>
 </div>
