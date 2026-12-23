@@ -209,7 +209,8 @@ def hive(participations, status=None, beneficiary=None, currency=""):
 
 @register.inclusion_tag("tontines/_hive.html")
 def example_hive():
-    """Une ruche d'exemple pour la page d'accueil. Aucun vrai membre."""
+    """Une ruche d'exemple pour la page d'accueil. Aucun vrai membre, et pas
+    d'animation : elle est réservée à la ruche d'une tontine."""
     people = [
         ("Grâce", "tresses", "paid"), ("Awa", "foulard", "paid"), ("Mariam", "voile", "paid"),
         ("Fatou", "afro", "pending"), ("Yao", "barbe", "paid"), ("Sènami", "lunettes", "unpaid"),
@@ -221,9 +222,7 @@ def example_hive():
         }
         for (name, portrait, state), (x, y) in zip(people, _FLOWER[6])
     ]
-    coins, beat = _coins(cells, ("1", "1"))
     return {
-        "coins": coins, "cycle": COIN_CYCLE, "beat": beat,
         "cells": cells, "count": 6, "flower": True, "extra": 0, "rows": 3, "center_row": 1,
         "status": {"collected": 40000, "expected": 60000}, "currency": "XOF",
         "present": ["paid", "pending", "unpaid"],

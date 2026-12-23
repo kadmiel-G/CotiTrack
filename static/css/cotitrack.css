@@ -818,6 +818,7 @@ html[data-theme="dark"] .drawer::backdrop { background: rgb(0 0 0 / .65); }
 .card[id] .btn-sm { min-height: 44px; }
 
 /* --- La ruche en mouvement ------------------------------------------------------
+   Dans une tontine seulement ([data-hive]), pas dans l'exemple de la page publique.
    Un mouvement par état, pour le lire sans la légende. Seuls transform et opacity
    bougent, pour rester fluide sur un petit téléphone. Sans animation, chaque
    élément garde une position qui a du sens. */
@@ -825,11 +826,11 @@ html[data-theme="dark"] .drawer::backdrop { background: rgb(0 0 0 / .65); }
 .cell-edge > * { grid-area: 1 / 1; }
 .cell-edge .face { position: relative; }
 /* Incomplet : le bord se remplit de bleu, à hauteur de ce qui est déjà payé. */
-.cell-partial .cell-edge::before { content: ""; position: absolute; inset: 0; background: var(--fill); transform-origin: bottom; transform: scaleY(var(--share, 0)); }
+[data-hive] .cell-partial .cell-edge::before { content: ""; position: absolute; inset: 0; background: var(--fill); transform-origin: bottom; transform: scaleY(var(--share, 0)); }
 /* En attente : une lumière fait le tour, comme un sablier. */
-.cell-pending .cell-edge::before { content: ""; position: absolute; inset: -25%; background: conic-gradient(#0057e6 0 18%, transparent 42%); }
+[data-hive] .cell-pending .cell-edge::before { content: ""; position: absolute; inset: -25%; background: conic-gradient(#0057e6 0 18%, transparent 42%); }
 /* Reçoit la cagnotte : un reflet passe sur l'or. */
-.cell-receives .cell-edge::before { content: ""; position: absolute; inset: 0; transform: translateX(-110%); background: linear-gradient(105deg, transparent 30%, #fff 50%, transparent 70%); }
+[data-hive] .cell-receives .cell-edge::before { content: ""; position: absolute; inset: 0; transform: translateX(-110%); background: linear-gradient(105deg, transparent 30%, #fff 50%, transparent 70%); }
 .coin { position: absolute; z-index: 40; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; opacity: 0; pointer-events: none;
   background: #f5b82e; border: 2px solid #fff; box-shadow: 0 1px 4px #02134266;
   left: calc(var(--x) * (var(--w) + var(--gap)) + var(--w) / 2); top: calc(var(--y) * var(--step) + var(--h) / 2);
@@ -841,18 +842,19 @@ html[data-theme="dark"] .drawer::backdrop { background: rgb(0 0 0 / .65); }
 .hive-pause[hidden] { display: none; }
 .hive.is-paused *, .hive.is-paused *::before { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: no-preference) {
-  .hive { --start: 1.4s; }
+  [data-hive] { --start: 1.4s; }
   /* Toute la ruche respire, en vague d'une cellule à l'autre. */
-  .cell { animation: cell-in .42s cubic-bezier(.2, .9, .3, 1.2) calc(var(--i, 15) * 45ms) backwards, cell-float 4.8s ease-in-out calc(var(--start) + var(--i, 15) * .3s) infinite; }
-  .cell-paid.has-coin .cell-edge { animation: cell-give var(--cycle) ease-in-out calc(var(--start) + var(--delay)) infinite; }
+  .cell { animation: cell-in .42s cubic-bezier(.2, .9, .3, 1.2) calc(var(--i, 15) * 45ms) backwards; }
+  [data-hive] .cell { animation: cell-in .42s cubic-bezier(.2, .9, .3, 1.2) calc(var(--i, 15) * 45ms) backwards, cell-float 4.8s ease-in-out calc(var(--start) + var(--i, 15) * .3s) infinite; }
+  [data-hive] .cell-paid.has-coin .cell-edge { animation: cell-give var(--cycle) ease-in-out calc(var(--start) + var(--delay)) infinite; }
   .coin { animation: coin-go var(--cycle) cubic-bezier(.45, 0, .6, 1) calc(var(--start) + var(--delay)) infinite; }
   /* La cagnotte bat à l'arrivée de chaque pièce (16 % du cycle après le départ). */
-  .hive[style*="--beat"] .hive-center, .hive-rows[style*="--beat"] .cell-receives .cell-edge { animation: pot-beat var(--beat) ease-out calc(var(--start) + var(--cycle) * .16) infinite; }
-  .cell-pending .cell-edge::before { animation: edge-turn 2.8s linear infinite; }
-  .cell-partial .cell-edge::before { animation: edge-fill 4s ease-in-out var(--start) infinite; }
-  .cell-unpaid .face { animation: face-sleep 4.2s ease-in-out calc(var(--start) + var(--i, 0) * .4s) infinite; }
-  .cell-late .cell-edge { animation: cell-shake 3.6s ease-in-out calc(var(--start) + var(--i, 0) * .25s) infinite; }
-  .cell-receives .cell-edge::before { animation: gold-shine 3.4s ease-in-out var(--start) infinite; }
+  [data-hive][style*="--beat"] .hive-center, .hive-rows[data-hive][style*="--beat"] .cell-receives .cell-edge { animation: pot-beat var(--beat) ease-out calc(var(--start) + var(--cycle) * .16) infinite; }
+  [data-hive] .cell-pending .cell-edge::before { animation: edge-turn 2.8s linear infinite; }
+  [data-hive] .cell-partial .cell-edge::before { animation: edge-fill 4s ease-in-out var(--start) infinite; }
+  [data-hive] .cell-unpaid .face { animation: face-sleep 4.2s ease-in-out calc(var(--start) + var(--i, 0) * .4s) infinite; }
+  [data-hive] .cell-late .cell-edge { animation: cell-shake 3.6s ease-in-out calc(var(--start) + var(--i, 0) * .25s) infinite; }
+  [data-hive] .cell-receives .cell-edge::before { animation: gold-shine 3.4s ease-in-out var(--start) infinite; }
 }
 @keyframes cell-float { 50% { transform: translateY(-4px); } }
 @keyframes cell-give { 0%, 14%, 100% { transform: none; } 3% { transform: scale(.92); } 8% { transform: scale(1.05); } }

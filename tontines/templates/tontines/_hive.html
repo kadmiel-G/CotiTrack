@@ -3,7 +3,7 @@
 {% if not flower and status %}
     <p class="hive-total"><strong class="num">{{ status.collected|money:currency }}</strong> <span class="num">sur {{ status.expected|money:currency }}</span></p>
 {% endif %}
-    <div class="hive {% if flower %}hive-flower{% else %}hive-rows{% endif %}" style="--rows: {{ rows }}; --cycle: {{ cycle }}s{% if beat %}; --beat: {{ beat }}s{% endif %}" data-hive>
+    <div class="hive {% if flower %}hive-flower{% else %}hive-rows{% endif %}" style="--rows: {{ rows }}{% if cycle %}; --cycle: {{ cycle }}s{% endif %}{% if beat %}; --beat: {{ beat }}s{% endif %}"{% if cycle %} data-hive{% endif %}>
         <ul aria-label="Membres de la tontine">
         {% for cell in cells %}
             <li class="cell cell-{{ cell.state }}{% if cell.receives %} cell-receives{% endif %}{% if cell.delay %} has-coin{% endif %}" style="--x: {{ cell.x }}; --y: {{ cell.y }}; --i: {{ forloop.counter0 }}; --share: {{ cell.share }}{% if cell.delay %}; --delay: {{ cell.delay }}s{% endif %}">
@@ -31,5 +31,5 @@
         <li><i class="is-star"></i>Reçoit la cagnotte</li>
     </ul>
 {% endif %}
-    <button type="button" class="hive-pause" data-hive-pause hidden>Arrêter l'animation</button>
+    {% if cycle %}<button type="button" class="hive-pause" data-hive-pause hidden>Arrêter l'animation</button>{% endif %}
 </div>

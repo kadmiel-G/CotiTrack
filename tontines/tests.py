@@ -776,6 +776,10 @@ class HiveTests(Fixture):
         self.assertContains(self.page(), 'class="coin"', count=1)
         self.assertContains(self.page(), "--beat: 8.00s")
 
+    def test_public_example_is_not_animated(self):
+        self.assertNotContains(self.client.get(reverse("home")), "data-hive")
+        self.assertContains(self.page(), "data-hive-pause")
+
     def test_partial_cell_is_filled_to_the_paid_share(self):
         round_obj = self.launch()
         round_obj.due_date = timezone.localdate() + timedelta(days=3)
