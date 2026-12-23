@@ -4,11 +4,17 @@
     <meta name="theme-color" content="#021342">
     <script>
         /* Affichage choisi dans Paramètres, gardé sur cet appareil. */
-        try {
-            var prefs = JSON.parse(localStorage.getItem("ct-prefs") || "{}");
-            if (prefs.size) { document.documentElement.dataset.size = prefs.size; }
-            if (prefs.motion) { document.documentElement.dataset.motion = prefs.motion; }
-        } catch (e) {}
+        var ctPrefs = {}, ctDark = matchMedia("(prefers-color-scheme: dark)");
+        try { ctPrefs = JSON.parse(localStorage.getItem("ct-prefs")) || {}; } catch (e) {}
+        function ctApply() {
+            var root = document.documentElement;
+            ["size", "motion"].forEach(function (name) {
+                if (ctPrefs[name]) { root.dataset[name] = ctPrefs[name]; } else { delete root.dataset[name]; }
+            });
+            root.dataset.theme = ctPrefs.theme === "dark" || (ctPrefs.theme === "auto" && ctDark.matches) ? "dark" : "light";
+        }
+        ctApply();
+        if (ctDark.addEventListener) { ctDark.addEventListener("change", ctApply); }
         /* Animation d'ouverture : seulement à l'entrée dans l'app (une fois par session). */
         try {
             if (!sessionStorage.getItem("ct-splash") && document.documentElement.dataset.motion !== "reduce" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {

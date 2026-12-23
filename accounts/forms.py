@@ -209,6 +209,12 @@ class ChangePasswordForm(CurrentPasswordMixin, PasswordChangeForm):
         return self.check_current_password(self.user, self.cleaned_data["old_password"])
 
 
+class NotificationForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ["notify_reminders", "notify_payments", "notify_activity"]
+
+
 class PortraitForm(forms.ModelForm):
     class Meta:
         model = User

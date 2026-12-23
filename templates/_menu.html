@@ -15,6 +15,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5a7 7 0 0 1 14 0"/></svg>Mon profil</a>
         <a href="{% url 'portrait' %}" {% if name == 'portrait' %}aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.600v8.800L12 21l-8-4.600V7.600z"/><path d="M9 13.500a3.500 3.500 0 0 0 6 0M9.500 10v.01M14.500 10v.01"/></svg>Mon visage</a>
+        <a href="{% url 'notifications' %}" {% if name == 'notifications' %}aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20.500h4"/></svg>Notifications</a>
         <a href="{% url 'settings' %}" {% if name == 'settings' or name == 'recovery_code' %}aria-current="page"{% endif %}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Paramètres</a>
         <a href="{% url 'subscription' %}" {% if name == 'subscription' or name == 'plans' or name == 'plan_choose' %}aria-current="page"{% endif %}>

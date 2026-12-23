@@ -5,6 +5,7 @@ from . import views
 urlpatterns = [
     path("tableau-de-bord/", views.dashboard, name="dashboard"),
     path("entreprise/", views.business, name="business"),
+    path("notifications/", views.notification_list, name="notifications"),
     path("tontines/", views.tontine_list, name="tontine_list"),
     path("tontines/nouvelle/", views.tontine_create, name="tontine_create"),
     path("tontines/rejoindre/", views.tontine_join, name="tontine_join"),

@@ -43,6 +43,13 @@ def initials(user):
 
 
 @register.simple_tag
+def unread_notifications(user):
+    from tontines.notifications import unread_count
+
+    return unread_count(user)
+
+
+@register.simple_tag
 def has_business(user):
     """Le menu ne propose l'espace entreprise qu'à qui gère un groupe de travail."""
     from tontines.business import business_tontines

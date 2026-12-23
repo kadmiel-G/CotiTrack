@@ -8,12 +8,13 @@ from django.db.models import Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from accounts import recovery
 
-from . import reminders, services
+from . import notifications, reminders, services
 from .forms import AddGuestForm, AddMemberForm, ContributionForm, GoalForm, JoinForm, RejectForm, ReplaceMemberForm, TontineForm
 from .business import business_data
 from .home import home_data, tontine_cards
@@ -87,6 +88,20 @@ def dashboard(request):
 def business(request):
     """Vue d'ensemble des groupes « Au travail » que je gère ou collecte."""
     return render(request, "tontines/business.html", business_data(request.user))
+
+
+@login_required
+def notification_list(request):
+    user = request.user
+    items = notifications.for_user(user)
+    user.notifications_seen_at = timezone.now()
+    user.save(update_fields=["notifications_seen_at"])
+    return render(request, "tontines/notifications.html", {
+        "groups": [g for g in (
+            ("Nouveau", [i for i in items if i["new"]]), ("Déjà vu", [i for i in items if not i["new"]]),
+        ) if g[1]],
+        "all_off": not (user.notify_reminders or user.notify_payments or user.notify_activity),
+    })
 
 
 @login_required

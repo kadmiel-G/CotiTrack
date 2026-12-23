@@ -15,7 +15,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 
 from . import recovery, throttle
 from .forms import (
-    ChangePasswordForm, EmailForm, LoginForm, NameForm, PortraitForm, RecoverForm,
+    ChangePasswordForm, EmailForm, LoginForm, NameForm, NotificationForm, PortraitForm, RecoverForm,
     ResetPasswordForm, SignUpForm,
 )
 from .models import User
@@ -105,7 +105,7 @@ def profile(request):
 @sensitive_post_parameters()
 @login_required
 def account_settings(request):
-    """Affichage (gardé sur l'appareil), e-mail et mot de passe."""
+    """Affichage (gardé sur l'appareil), notifications, e-mail et mot de passe."""
     action = request.POST.get("action") if request.method == "POST" else None
     # Une copie : une saisie refusée ne doit pas changer request.user.
     email_form = EmailForm(
@@ -113,6 +113,10 @@ def account_settings(request):
         instance=User.objects.get(pk=request.user.pk), prefix="email",
     )
     password_form = ChangePasswordForm(request, request.POST if action == "password" else None)
+    if action == "notifications":
+        NotificationForm(request.POST, instance=request.user).save()
+        messages.success(request, "Tes notifications sont réglées.")
+        return redirect("settings")
     if action == "email" and email_form.is_valid():
         email_form.save()
         messages.success(request, "Ton adresse e-mail est enregistrée.")

@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from accounts.models import User
 
-from . import services
+from . import notifications, services
 from .business import business_data
 from .forms import TontineForm
 from .home import home_data
@@ -927,3 +927,66 @@ class ScreenTests(Fixture):
         self.assertContains(page, self.tontine.created_by.display_name)
         for member in (self.bob, self.carla):
             self.assertNotContains(page, member.display_name)
+
+
+class NotificationTests(Fixture):
+    """La cloche : rappels, paiements et vie du groupe."""
+
+    def texts(self, user):
+        user = type(user).objects.get(pk=user.pk)
+        return [item["text"] for item in notifications.for_user(user)]
+
+    def due(self, round_obj, days):
+        round_obj.due_date = timezone.localdate() + timedelta(days=days)
+        round_obj.save()
+
+    def declare(self, round_obj, user, amount="10000"):
+        return services.record_contribution(
+            round_obj, user, self.part(user), amount=Decimal(amount),
+            method=Contribution.Method.CASH, paid_on=timezone.localdate(),
+        )
+
+    def test_reminder_follows_the_due_date(self):
+        r1 = self.launch()
+        for days, expected in ((4, None), (3, "à payer avant"), (0, "à payer aujourd'hui"), (-1, "en retard")):
+            self.due(r1, days)
+            found = [t for t in self.texts(self.bob) if "payer" in t or "retard" in t]
+            self.assertEqual(len(found), 1 if expected else 0, days)
+            if expected:
+                self.assertIn(expected, found[0])
+
+    def test_no_reminder_once_declared_or_paid(self):
+        r1 = self.launch()
+        self.due(r1, 0)
+        payment = self.declare(r1, self.bob, "4000")
+        self.assertFalse(any("à payer" in t for t in self.texts(self.bob)))
+        self.assertTrue(any("bob dit avoir payé" in t for t in self.texts(self.org)))
+        self.assertFalse(any("dit avoir payé" in t for t in self.texts(self.carla)))
+        services.review_contribution(payment, self.org, approve=True)
+        texts = self.texts(self.bob)
+        self.assertTrue(any("awa a confirmé ton paiement" in t for t in texts))
+        self.assertTrue(any("6\u202f000 FCFA à payer aujourd'hui" in t for t in texts))
+
+    def test_unpaid_names_and_other_groups_stay_out(self):
+        r1 = self.launch()
+        services.close_round(r1, self.org)
+        texts = self.texts(self.bob)
+        self.assertTrue(any("Tour 1 clôturé" in t for t in texts))
+        self.assertFalse(any("Impayés" in t for t in texts))
+        self.assertEqual(self.texts(self.outsider), [])
+
+    def test_reading_clears_the_bell(self):
+        self.due(self.launch(), 0)
+        self.client.force_login(self.bob)
+        self.assertRegex(self.client.get(reverse("tontine_list")).content.decode(), r"Notifications, \d+ non lue")
+        self.assertContains(self.client.get(reverse("notifications")), "Nouveau")
+        self.assertNotContains(self.client.get(reverse("tontine_list")), "non lue")
+        self.assertContains(self.client.get(reverse("notifications")), "Déjà vu")
+
+    def test_choices_are_respected(self):
+        self.due(self.launch(), 0)
+        self.client.force_login(self.bob)
+        self.client.post(reverse("settings"), {"action": "notifications", "notify_payments": "on"})
+        self.assertEqual(self.texts(self.bob), [])
+        self.client.post(reverse("settings"), {"action": "notifications", "notify_reminders": "on"})
+        self.assertTrue(any("à payer aujourd'hui" in t for t in self.texts(self.bob)))

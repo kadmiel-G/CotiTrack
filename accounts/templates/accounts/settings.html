@@ -7,6 +7,12 @@
     <div class="card-header"><h2>Affichage</h2></div>
     <p class="small muted">Ces choix restent sur ce téléphone.</p>
     <fieldset class="choices">
+        <legend>Mode</legend>
+        <label><input type="radio" name="theme" value="" checked><span>Clair</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Sombre</span></label>
+        <label><input type="radio" name="theme" value="auto"><span>Comme mon téléphone</span></label>
+    </fieldset>
+    <fieldset class="choices">
         <legend>Taille du texte</legend>
         <label><input type="radio" name="size" value="" checked><span>Normale</span></label>
         <label><input type="radio" name="size" value="lg"><span>Grande</span></label>
@@ -17,6 +23,19 @@
         <label><input type="radio" name="motion" value="" checked><span>Avec</span></label>
         <label><input type="radio" name="motion" value="reduce"><span>Sans</span></label>
     </fieldset>
+</section>
+
+<section class="card form-narrow" id="notifications">
+    <div class="card-header"><h2>Notifications</h2><a href="{% url 'notifications' %}">Voir</a></div>
+    <p class="muted">Elles s'affichent dans CotiTrack, sur la cloche en haut.</p>
+    <form method="post" class="checks">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="notifications">
+        <label class="check"><input type="checkbox" name="notify_reminders" {% if user.notify_reminders %}checked{% endif %}><span>Rappels d'échéance<small>Trois jours avant, le jour même, puis en cas de retard. Et quand ton tour approche.</small></span></label>
+        <label class="check"><input type="checkbox" name="notify_payments" {% if user.notify_payments %}checked{% endif %}><span>Paiements<small>À confirmer, confirmés ou rejetés.</small></span></label>
+        <label class="check"><input type="checkbox" name="notify_activity" {% if user.notify_activity %}checked{% endif %}><span>Vie du groupe<small>Tontine lancée, nouveau membre, tour clôturé, cagnotte reçue.</small></span></label>
+        <button class="btn" type="submit">Enregistrer</button>
+    </form>
 </section>
 
 <section class="card form-narrow">

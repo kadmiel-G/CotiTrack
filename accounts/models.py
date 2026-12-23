@@ -33,6 +33,12 @@ class User(AbstractUser):
         max_length=20, choices=Portrait.choices, blank=True, default="", db_default=""
     )
 
+    # Notifications : ce que la personne veut voir, et sa dernière lecture.
+    notify_reminders = models.BooleanField("rappels d'échéance", default=True, db_default=True)
+    notify_payments = models.BooleanField("paiements", default=True, db_default=True)
+    notify_activity = models.BooleanField("vie du groupe", default=True, db_default=True)
+    notifications_seen_at = models.DateTimeField(null=True, blank=True)
+
     @property
     def display_name(self):
         return self.get_full_name() or self.username

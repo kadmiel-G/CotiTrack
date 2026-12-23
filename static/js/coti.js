@@ -45,15 +45,13 @@ document.addEventListener("click", function (event) {
 document.addEventListener("DOMContentLoaded", function () {
     var box = document.querySelector("[data-prefs]");
     if (!box) { return; }
-    var root = document.documentElement;
+    /* ctPrefs et ctApply viennent de templates/_head.html. */
     box.querySelectorAll("input").forEach(function (input) {
-        input.checked = input.value === (root.dataset[input.name] || "");
+        input.checked = input.value === (ctPrefs[input.name] || "");
     });
     box.addEventListener("change", function (event) {
-        var input = event.target;
-        if (input.value) { root.dataset[input.name] = input.value; } else { delete root.dataset[input.name]; }
-        try {
-            localStorage.setItem("ct-prefs", JSON.stringify({ size: root.dataset.size, motion: root.dataset.motion }));
-        } catch (e) {}
+        ctPrefs[event.target.name] = event.target.value;
+        ctApply();
+        try { localStorage.setItem("ct-prefs", JSON.stringify(ctPrefs)); } catch (e) {}
     });
 });

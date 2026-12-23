@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div><h1>Notifications</h1></div>
+    <div class="actions"><a class="btn btn-secondary" href="{% url 'settings' %}#notifications">Régler</a></div>
+</div>
+{% for title, items in groups %}
+<h2 class="group-title">{{ title }}</h2>
+<ul class="notifs">
+    {% for item in items %}
+    <li><a class="notif notif-{{ item.kind }}" href="{{ item.url }}">
+        {% if item.actor %}{% user_face item.actor %}{% else %}<span class="hex notif-icon">{% if item.kind == "gold" %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z"/></svg>{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/></svg>{% endif %}</span>{% endif %}
+        <span>{{ item.text }}<small>{{ item.tontine }}, {{ item.at|date:"j F" }}</small></span>
+    </a></li>
+    {% endfor %}
+</ul>
+{% empty %}
+<section class="card form-narrow">
+    {% if all_off %}<p>Tes notifications sont coupées.</p><a class="btn" href="{% url 'settings' %}#notifications">Les remettre</a>
+    {% else %}<p class="empty">Rien pour l'instant. Tu verras ici tes échéances, les paiements à confirmer et la vie de tes tontines.</p>{% endif %}
+</section>
+{% endfor %}
+{% endblock %}
