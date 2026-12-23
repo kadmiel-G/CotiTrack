@@ -164,14 +164,21 @@ if EMAIL_HOST:
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
     EMAIL_ENABLED = DEBUG
+# Numéro WhatsApp d'aide (format international, ex. 2290197000000), affiché sur
+# « Mot de passe oublié ». Vide : aucun lien.
+SUPPORT_WHATSAPP = "".join(c for c in os.getenv("SUPPORT_WHATSAPP", "") if c.isdigit())
+
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "home"
 
 
 LANGUAGE_CODE = "fr-fr"
-TIME_ZONE = os.getenv("DJANGO_TIME_ZONE", "Africa/Abidjan")
+# Heure du Bénin (UTC+1), la même que Lagos.
+TIME_ZONE = os.getenv("DJANGO_TIME_ZONE", "Africa/Lagos")
 USE_I18N = True
+# Quelques messages de Django réécrits pour tutoyer.
+LOCALE_PATHS = [BASE_DIR / "locale"]
 USE_TZ = True
 
 

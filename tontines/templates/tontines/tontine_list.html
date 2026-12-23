@@ -20,7 +20,7 @@
                 <td><a href="{% url 'tontine_detail' tontine.pk %}">{{ tontine.name }}</a></td>
                 <td class="num" data-label="Cotisation">{{ tontine.contribution_amount|money:tontine.currency }}</td>
                 <td data-label="Fréquence">{{ tontine.get_frequency_display }}</td>
-                <td data-label="Organisée par">{{ tontine.created_by.username }}</td>
+                <td data-label="Organisée par">{{ tontine.created_by.display_name }}</td>
                 <td>{% include "tontines/_status_badge.html" %}</td>
             </tr>
         {% endfor %}

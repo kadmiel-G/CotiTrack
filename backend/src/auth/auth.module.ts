@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PrismaModule } from '../prisma.module.js';
 import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
+import { LoginThrottle } from './login-throttle.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 
 @Module({
@@ -27,7 +28,7 @@ import { JwtAuthGuard } from './jwt-auth.guard.js';
       },
     }),
   ],
-  providers: [AuthService, JwtAuthGuard],
+  providers: [AuthService, LoginThrottle, JwtAuthGuard],
   exports: [AuthService, JwtModule, JwtAuthGuard],
   controllers: [AuthController],
 })

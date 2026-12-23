@@ -7,7 +7,7 @@
         <h1>Chacun son tour, et tout le monde le voit.</h1>
         <p>CotiTrack tient le registre de ta tontine : qui a cotisé, qui reçoit la cagnotte ce tour-ci, et ce que le collecteur a confirmé.</p>
         <div class="actions">
-            <a class="btn" href="{% url 'signup' %}">Créer ma tontine</a>
+            <a class="btn" href="{% url 'signup' %}?next={% url 'tontine_create' %}">Créer ma tontine</a>
             <a class="btn btn-secondary" href="{% url 'login' %}">Se connecter</a>
         </div>
     </div>

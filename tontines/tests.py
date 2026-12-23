@@ -9,6 +9,7 @@ from django.utils import timezone
 from accounts.models import User
 
 from . import services
+from .forms import TontineForm
 from .models import AuditLog, Contribution, Participation, Round, Tontine, add_months
 
 
@@ -209,7 +210,7 @@ class ContributionTests(Fixture):
         r1.refresh_from_db()
         self.assertEqual(r1.status, Round.Status.CLOSED)
         log = AuditLog.objects.filter(action=AuditLog.Action.ROUND_CLOSED).get()
-        self.assertIn("30000", log.message)
+        self.assertIn("30\u202f000 FCFA", log.message)
         with self.assertRaises(ValidationError):
             services.record_contribution(r1, self.org, self.part(self.org), method="ESPECES", paid_on=today)
 
@@ -308,3 +309,368 @@ class ViewTests(Fixture):
         self.client.force_login(self.org)
         resp = self.client.get(reverse("tontine_activate", args=[self.tontine.pk]))
         self.assertEqual(resp.status_code, 405)
+
+
+class PartialPaymentTests(Fixture):
+    def pay(self, round_obj, actor, member, amount=None):
+        return services.record_contribution(
+            round_obj, actor, self.part(member), amount=amount,
+            method=Contribution.Method.CASH, paid_on=timezone.localdate(),
+        )
+
+    def row(self, round_obj, member):
+        return next(r for r in services.round_status(round_obj)["rows"] if r["participation"].user == member)
+
+    def test_partial_is_not_paid_until_total_reached(self):
+        r1 = self.launch()
+        self.pay(r1, self.org, self.bob, "1000")
+        row = self.row(r1, self.bob)
+        self.assertEqual((row["state"], row["remaining"]), ("partial", Decimal("9000")))
+        self.assertEqual(services.dashboard_data(self.bob)["my_late"][0].my_remaining, Decimal("9000"))
+        second = self.pay(r1, self.org, self.bob)  # sans montant : le reste dû
+        self.assertEqual(second.amount, Decimal("9000"))
+        self.assertEqual(self.row(r1, self.bob)["state"], "paid")
+        self.assertEqual(services.dashboard_data(self.bob)["my_late"], [])
+
+    def test_cannot_exceed_what_is_due(self):
+        r1 = self.launch()
+        with self.assertRaisesMessage(ValidationError, "tour suivant"):
+            self.pay(r1, self.bob, self.bob, "20000")
+        self.pay(r1, self.org, self.bob)
+        with self.assertRaisesMessage(ValidationError, "déjà tout payé"):
+            self.pay(r1, self.org, self.bob, "1")
+
+    def test_close_logs_incomplete_payments(self):
+        r1 = self.launch()
+        self.pay(r1, self.org, self.bob, "1000")
+        services.close_round(r1, self.org)
+        message = AuditLog.objects.get(action=AuditLog.Action.ROUND_CLOSED).message
+        self.assertIn("Incomplets : bob (reste 9\u202f000 FCFA)", message)
+
+    def test_member_cancels_own_pending_only(self):
+        r1 = self.launch()
+        c = self.pay(r1, self.bob, self.bob, "100")
+        with self.assertRaises(PermissionDenied):
+            services.cancel_contribution(c, self.carla)
+        services.cancel_contribution(c, self.bob)
+        again = self.pay(r1, self.bob, self.bob)
+        services.review_contribution(again, self.org, approve=True)
+        with self.assertRaises(PermissionDenied):
+            services.cancel_contribution(again, self.bob, "erreur")
+
+    def test_organizer_corrects_confirmed_with_reason_while_open(self):
+        r1 = self.launch()
+        c = self.pay(r1, self.org, self.bob)
+        with self.assertRaises(ValidationError):
+            services.cancel_contribution(c, self.org)
+        services.cancel_contribution(c, self.org, "Mauvaise personne")
+        self.assertEqual(self.row(r1, self.bob)["state"], "unpaid")
+        self.assertTrue(AuditLog.objects.filter(message__contains="Mauvaise personne").exists())
+        c = self.pay(r1, self.org, self.bob)
+        services.close_round(r1, self.org)
+        with self.assertRaises(ValidationError):
+            services.cancel_contribution(c, self.org, "Trop tard")
+
+    def test_other_collector_cannot_correct_confirmed(self):
+        r1 = self.launch()
+        services.set_member_role(self.tontine, self.org, self.part(self.bob), Participation.Role.COLLECTOR)
+        c = self.pay(r1, self.org, self.carla)
+        with self.assertRaises(PermissionDenied):
+            services.cancel_contribution(c, self.bob, "motif")
+
+    def test_rounds_close_in_order(self):
+        self.launch()
+        with self.assertRaisesMessage(ValidationError, "Clôture d'abord le tour 1"):
+            services.close_round(self.tontine.rounds.get(number=2), self.org)
+
+    def test_only_beneficiary_confirms_receipt_once(self):
+        r1 = self.launch()
+        with self.assertRaises(ValidationError):
+            services.confirm_receipt(r1, self.org)  # tour encore ouvert
+        services.close_round(r1, self.org)
+        self.assertEqual(services.dashboard_data(self.org)["to_acknowledge"], [r1])
+        with self.assertRaises(PermissionDenied):
+            services.confirm_receipt(r1, self.bob)
+        services.confirm_receipt(r1, self.org)
+        with self.assertRaises(ValidationError):
+            services.confirm_receipt(r1, self.org)
+        self.assertEqual(services.dashboard_data(self.org)["to_acknowledge"], [])
+
+    def test_rejection_is_shown_until_redone(self):
+        r1 = self.launch()
+        c = self.pay(r1, self.bob, self.bob)
+        services.review_contribution(c, self.org, approve=False, reason="Rien reçu")
+        self.client.force_login(self.bob)
+        self.assertContains(self.client.get(reverse("dashboard")), "Rien reçu")
+        self.pay(r1, self.bob, self.bob)
+        self.assertEqual(services.dashboard_data(self.bob)["my_rejected"], [])
+
+    def test_due_today_is_not_late(self):
+        self.tontine.start_date = timezone.localdate()
+        self.tontine.save()
+        r1 = self.launch()
+        data = services.dashboard_data(self.bob)
+        self.assertEqual((data["my_late"], data["my_today"]), ([], [r1]))
+
+    def test_round_page_actions_by_role(self):
+        r1 = self.launch()
+        c = self.pay(r1, self.bob, self.bob, "1000")
+        url = reverse("round_detail", args=[r1.pk])
+        cancel = reverse("contribution_cancel", args=[c.pk])
+        self.client.force_login(self.carla)
+        self.assertNotContains(self.client.get(url), cancel)
+        self.assertEqual(self.client.post(cancel).status_code, 403)
+        self.client.force_login(self.bob)
+        self.assertContains(self.client.get(url), "Annuler ma déclaration")
+        self.client.force_login(self.org)
+        page = self.client.get(url)
+        self.assertContains(page, "Choisis un membre")
+        self.assertNotContains(page, "Annuler ma déclaration")
+        self.client.post(reverse("contribution_confirm", args=[c.pk]))
+        self.assertContains(self.client.get(url), "Partiel, reste 9\u202f000 FCFA")
+
+    def test_collector_must_choose_a_member(self):
+        r1 = self.launch()
+        self.client.force_login(self.org)
+        resp = self.client.post(reverse("contribution_add", args=[r1.pk]), {
+            "participation": "", "amount": "10000", "method": "ESPECES",
+            "paid_on": timezone.localdate().isoformat(),
+        }, follow=True)
+        self.assertContains(resp, "Choisis le membre concerné.")
+        self.assertFalse(Contribution.objects.exists())
+
+
+class GroupTests(Fixture):
+    def test_guest_without_account(self):
+        p = services.add_guest(self.tontine, self.org, "  Maman   Léontine ")
+        self.assertEqual((p.user.display_name, p.user.username), ("Maman Léontine", "Maman_Léontine"))
+        self.assertTrue(p.user.is_guest)
+        self.assertEqual(services.add_guest(self.tontine, self.org, "Maman Léontine").user.username, "Maman_Léontine_2")
+        services.activate_tontine(self.tontine, self.org)
+        c = services.record_contribution(self.tontine.rounds.get(number=1), self.org, p,
+                                         method="ESPECES", paid_on=timezone.localdate())
+        self.assertEqual(c.status, Contribution.Status.CONFIRMED)
+
+    def test_only_organizer_adds_guest(self):
+        services.add_member(self.tontine, self.bob, self.bob)
+        with self.assertRaises(PermissionDenied):
+            services.add_guest(self.tontine, self.bob, "Léontine")
+        self.assertFalse(User.objects.filter(first_name="Léontine").exists())
+
+    def test_guest_counts_in_plan_limit_and_leaves_no_orphan(self):
+        for i in range(14):
+            services.add_guest(self.tontine, self.org, f"Membre {i}")
+        with self.assertRaises(ValidationError):
+            services.add_guest(self.tontine, self.org, "De trop")
+        self.assertFalse(User.objects.filter(first_name="De trop").exists())
+
+    def test_archive_frees_a_slot(self):
+        from billing.services import open_tontines
+
+        services.archive_tontine(self.tontine, self.org)
+        self.assertEqual(open_tontines(self.org).count(), 0)
+        with self.assertRaisesMessage(ValidationError, "archivée"):
+            services.join_by_code(self.bob, self.tontine.invite_code)
+
+    def test_cannot_archive_running_tontine(self):
+        self.launch()
+        with self.assertRaises(ValidationError):
+            services.archive_tontine(self.tontine, self.org)
+
+    def test_code_with_spaces(self):
+        code = self.tontine.invite_code
+        self.assertEqual(services.find_by_code(f" {code[:4]} {code[4:].lower()} "), self.tontine)
+        self.assertIsNone(services.find_by_code(""))
+
+    def test_invitation_page_then_signup_then_join(self):
+        url = f"{reverse('tontine_join')}?code={self.tontine.invite_code}"
+        page = self.client.get(url)
+        self.assertContains(page, "Tontine du marché")
+        self.assertContains(page, "10\u202f000 FCFA")
+        signup = f"{reverse('signup')}?next=%2Ftontines%2Frejoindre%2F%3Fcode%3D{self.tontine.invite_code}"
+        self.assertContains(page, signup)
+        resp = self.client.post(signup, {
+            "username": "Fifamè", "password1": "Soleil-2026!", "password2": "Soleil-2026!",
+        })
+        # Le code de secours s'affiche, puis « continuer » mène à l'invitation.
+        resp = self.client.get(resp.context["target"])
+        self.assertContains(resp, "t'invite dans")
+        resp = self.client.post(url, {"code": self.tontine.invite_code})
+        self.assertRedirects(resp, reverse("tontine_detail", args=[self.tontine.pk]))
+        self.assertRedirects(self.client.get(url), reverse("tontine_detail", args=[self.tontine.pk]))
+
+    def test_join_without_code_needs_login(self):
+        for url in (reverse("tontine_join"), f"{reverse('tontine_join')}?code=NOPE"):
+            self.assertIn(reverse("login"), self.client.get(url)["Location"])
+        self.assertIn(reverse("login"), self.client.post(reverse("tontine_join"), {"code": "X"})["Location"])
+
+    def test_whatsapp_link_keeps_special_characters(self):
+        self.tontine.name = "Amies & Cie"
+        self.tontine.save()
+        self.client.force_login(self.org)
+        page = self.client.get(reverse("tontine_detail", args=[self.tontine.pk]))
+        self.assertContains(page, "Amies%20%26%20Cie")
+
+
+class TontineFormTests(TestCase):
+    def form(self, **kwargs):
+        return TontineForm({
+            "name": "T", "contribution_amount": "5000", "currency": "XOF",
+            "frequency": "MENSUELLE", "start_date": timezone.localdate().isoformat(), **kwargs,
+        })
+
+    def test_thousands_separators(self):
+        for typed in ("10.000", "10 000", "10000"):
+            form = self.form(contribution_amount=typed)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual(form.cleaned_data["contribution_amount"], Decimal("10000"))
+
+    def test_unknown_currency_and_old_date_refused(self):
+        self.assertIn("currency", self.form(currency="FCF").errors)
+        self.assertIn("start_date", self.form(start_date="2016-12-23").errors)
+
+    def test_benin_time(self):
+        from datetime import datetime, timezone as tz
+
+        self.assertEqual(timezone.localdate(datetime(2026, 12, 24, 23, 30, tzinfo=tz.utc)), date(2026, 12, 25))
+
+
+class ReplaceMemberTests(Fixture):
+    """Ordre de passage : awa (tour 1), bob (tour 2), carla (tour 3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.launch()
+        self.dede = make_user("dede")
+
+    def pay(self, user, number, amount=None):
+        return services.record_contribution(
+            self.tontine.rounds.get(number=number), self.org, self.part(user),
+            amount=amount, method="ESPECES", paid_on=timezone.localdate(),
+        )
+
+    def replace(self, user, **kwargs):
+        return services.replace_member(self.tontine, self.org, self.part(user), **(kwargs or {"new_user": self.dede}))
+
+    def test_history_stays_and_newcomer_takes_the_turn(self):
+        self.pay(self.bob, 1)
+        services.close_round(self.first, self.org)
+        new = self.replace(self.bob)
+        self.assertEqual((new.first_round, new.position), (2, 2))
+        self.assertEqual(self.tontine.rounds.get(number=2).beneficiary, new)
+        # Tour 1 : bob reste marqué payé, dede n'y doit rien.
+        status = services.round_status(self.tontine.rounds.get(number=1))
+        self.assertIn(self.part(self.bob), status["confirmed"])
+        self.assertNotIn(new, status["members"])
+        self.assertEqual(status["expected"], Decimal("30000"))
+        # Tour 2 : l'inverse.
+        members = services.round_status(self.tontine.rounds.get(number=2))["members"]
+        self.assertIn(new, members)
+        self.assertNotIn(self.part(self.bob), members)
+        self.assertFalse(services.can_view(self.tontine, self.bob))
+        self.assertTrue(AuditLog.objects.filter(action=AuditLog.Action.MEMBER_REPLACED).exists())
+        self.assertEqual(services.dashboard_data(self.dede)["my_late"], [])
+
+    def test_paid_open_round_stays_with_the_former_member(self):
+        paid = self.pay(self.carla, 1)
+        new = self.replace(self.carla)
+        self.assertEqual(new.first_round, 2)
+        with self.assertRaisesMessage(ValidationError, "ne participe pas à ce tour"):
+            self.pay(self.dede, 1)
+        # Correction après coup : le collecteur peut encore ressaisir pour l'ancien membre.
+        services.cancel_contribution(paid, self.org, "erreur")
+        self.assertEqual(self.pay(self.carla, 1).status, Contribution.Status.CONFIRMED)
+
+    def test_refused_when_partly_paid(self):
+        self.pay(self.carla, 1, 4000)
+        with self.assertRaisesMessage(ValidationError, "déjà versé une partie"):
+            self.replace(self.carla)
+
+    def test_refused_after_receiving_the_pot(self):
+        for user in (self.bob, self.carla, self.org):
+            self.pay(user, 1)
+            self.pay(user, 2)
+        services.close_round(self.first, self.org)
+        services.close_round(self.tontine.rounds.get(number=2), self.org)
+        with self.assertRaisesMessage(ValidationError, "déjà eu son tour"):
+            self.replace(self.bob)
+
+    def test_refused_for_organizer_member_and_outsider(self):
+        with self.assertRaises(ValidationError):
+            self.replace(self.org)
+        with self.assertRaises(ValidationError):
+            self.replace(self.bob, new_user=self.carla)
+        with self.assertRaises(PermissionDenied):
+            services.replace_member(self.tontine, self.carla, self.part(self.bob), new_user=self.dede)
+        self.replace(self.bob)
+        with self.assertRaises(ValidationError):
+            self.replace(self.carla, new_user=self.bob)
+
+    def test_whole_tontine_finishes_with_a_guest(self):
+        url = reverse("member_replace", args=[self.tontine.pk, self.part(self.bob).pk])
+        self.client.force_login(self.org)
+        self.assertContains(self.client.get(url), "à partir du tour 1")
+        self.assertContains(self.client.post(url, {}), "Remplis un seul des deux champs")
+        self.client.post(url, {"name": "Maman Léontine"})
+        guest = User.objects.get(first_name="Maman Léontine")
+        for number in (1, 2, 3):
+            for user in (self.org, guest, self.carla):
+                self.pay(user, number)
+            round_obj = self.tontine.rounds.get(number=number)
+            self.assertEqual(services.round_status(round_obj)["missing"], 0)
+            services.close_round(round_obj, self.org)
+        self.tontine.refresh_from_db()
+        self.assertEqual(self.tontine.status, Tontine.Status.COMPLETED)
+
+    def test_pages_render_after_replacement(self):
+        self.pay(self.bob, 1)
+        self.replace(self.bob)
+        self.client.force_login(self.org)
+        self.assertContains(self.client.get(reverse("round_detail", args=[self.first.pk])), "Remplacé depuis")
+        self.assertContains(self.client.get(reverse("tontine_detail", args=[self.tontine.pk])), "dede")
+        self.client.force_login(self.carla)
+        url = reverse("member_replace", args=[self.tontine.pk, self.part(self.dede).pk])
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+
+class LeaveAndAdminTests(Fixture):
+    def test_member_leaves_draft_alone(self):
+        services.add_member(self.tontine, self.bob, self.bob)
+        self.client.force_login(self.bob)
+        url = reverse("member_remove", args=[self.tontine.pk, self.part(self.bob).pk])
+        self.assertRedirects(self.client.post(url), reverse("dashboard"))
+        self.assertFalse(services.can_view(self.tontine, self.bob))
+
+    def test_member_cannot_remove_another_or_leave_once_launched(self):
+        self.launch()
+        with self.assertRaises(ValidationError):
+            services.remove_member(self.tontine, self.bob, self.part(self.bob))
+        with self.assertRaises(PermissionDenied):
+            services.remove_member(self.tontine, self.bob, self.part(self.carla))
+
+    def test_add_member_by_typed_name(self):
+        make_user("Maman_Rachidath")
+        self.client.force_login(self.org)
+        self.client.post(reverse("member_add", args=[self.tontine.pk]), {"username": "maman rachidath"})
+        self.assertEqual(self.tontine.active_participations().count(), 2)
+
+    def test_admin_cannot_change_money_records(self):
+        first = self.launch()
+        c = services.record_contribution(first, self.org, self.part(self.bob),
+                                         method="ESPECES", paid_on=timezone.localdate())
+        boss = User.objects.create_superuser(username="chef", password="x")
+        self.client.force_login(boss)
+        for model, pk in (("contribution", c.pk), ("round", first.pk), ("tontine", self.tontine.pk),
+                          ("participation", self.part(self.bob).pk)):
+            base = f"/admin/tontines/{model}/{pk}"
+            self.assertEqual(self.client.get(f"{base}/change/").status_code, 200)
+            self.assertEqual(self.client.post(f"{base}/change/", {"amount": "1"}).status_code, 403)
+            self.assertEqual(self.client.post(f"{base}/delete/", {"post": "yes"}).status_code, 403)
+
+    def test_errors_say_tu(self):
+        self.client.force_login(self.org)
+        page = self.client.post(reverse("tontine_create"), {
+            "name": "x", "contribution_amount": "abc", "currency": "XOF",
+            "frequency": "MENSUELLE", "start_date": "demain",
+        })
+        self.assertNotContains(page, "Saisissez")

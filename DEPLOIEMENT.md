@@ -91,7 +91,13 @@ https://render.com/pricing.
 Le lien « Mot de passe oublié ? » envoie un e-mail avec le nom d'utilisateur et
 un lien pour choisir un nouveau mot de passe. Tant que les variables ci-dessous
 ne sont pas renseignées sur Render (service **cotitrack-web** → *Environment*),
-la page explique simplement de contacter l'administrateur.
+la page propose le code de secours, remis à l'inscription, ou de contacter
+l'administrateur.
+
+Pour quelqu'un qui n'a ni e-mail ni code : vérifie son identité (par exemple en
+l'appelant), puis dans l'administration → *Utilisateurs*, coche la personne et
+choisis l'action **Créer un lien « nouveau mot de passe »**. Envoie-lui ce lien :
+il est valable 3 jours et une seule fois.
 
 | Variable | Exemple | Rôle |
 |---|---|---|
@@ -101,6 +107,10 @@ la page explique simplement de contacter l'administrateur.
 | `EMAIL_HOST_PASSWORD` | clé SMTP | Secret : à saisir sur Render, jamais dans le code |
 | `EMAIL_USE_TLS` | `true` | Chiffrement de la connexion |
 | `DEFAULT_FROM_EMAIL` | `CotiTrack <contact@ton-domaine>` | Adresse d'expéditeur (validée chez le fournisseur) |
+
+Renseigne aussi `SUPPORT_WHATSAPP` (ton numéro au format international, ex.
+`2290197000000`) : la page affiche alors un lien pour t'écrire sur WhatsApp.
+C'est la seule issue pour les membres inscrits sans adresse e-mail.
 
 « Rester connecté 48 h sur cet appareil » garde la session ouverte 48 heures au
 plus, puis il faut se reconnecter ; la durée se change avec `REMEMBER_ME_HOURS`.

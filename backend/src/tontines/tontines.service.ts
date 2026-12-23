@@ -16,9 +16,12 @@ import {
   ContributionMethods,
   ContributionStatus,
   isPlatformAdmin,
+  isLive,
   isPlatformAuditor,
   ParticipationStatus,
+  paymentState,
   RoundStatus,
+  takesPartIn,
   TontineAccessInfo,
   TontineStatus,
 } from './access.js';
@@ -40,6 +43,10 @@ function id(value: bigint): number {
 
 function money(value: Prisma.Decimal | null): string | null {
   return value === null ? null : value.toFixed(2);
+}
+
+function sumAmounts(rows: { amount: Prisma.Decimal }[]): Prisma.Decimal {
+  return rows.reduce((sum, c) => sum.plus(c.amount), new Prisma.Decimal(0));
 }
 
 @Injectable()
@@ -230,7 +237,7 @@ export class TontinesService {
     }));
   }
 
-  /** Situation d'un tour : chaque membre avec sa cotisation non rejetée. */
+  /** Situation d'un tour : chaque membre avec ses versements et le reste dû. */
   async getRound(roundId: bigint, user: AuthUser) {
     const { tontine } = await this.loadRound(roundId, user);
     const round = await this.prisma.tontines_round.findUniqueOrThrow({
@@ -248,50 +255,53 @@ export class TontinesService {
         },
       },
     });
-    const members = await this.prisma.tontines_participation.findMany({
-      where: { tontine_id: tontine.id, status: ParticipationStatus.ACTIVE },
+    const participations = await this.prisma.tontines_participation.findMany({
+      where: { tontine_id: tontine.id },
       orderBy: [{ position: 'asc' }, { joined_at: 'asc' }],
       include: { accounts_user: userSummary },
     });
+    const members = participations.filter((p) => takesPartIn(p, round.number));
 
-    const live = new Map(
-      round.tontines_contribution
-        .filter((c) => c.status !== ContributionStatus.REJECTED)
-        .map((c) => [c.participation_id, c]),
-    );
+    const due = tontine.contribution_amount ?? new Prisma.Decimal(0);
     let collected = new Prisma.Decimal(0);
     const rows = members.map((m) => {
-      const c = live.get(m.id);
-      if (c?.status === ContributionStatus.CONFIRMED) {
-        collected = collected.plus(c.amount);
-      }
+      // Du plus récent au plus ancien.
+      const live = round.tontines_contribution.filter(
+        (c) => c.participation_id === m.id && isLive(c.status),
+      );
+      const paid = sumAmounts(
+        live.filter((c) => c.status === ContributionStatus.CONFIRMED),
+      );
+      collected = collected.plus(paid);
+      const contributions = live.map((c) => ({
+        id: id(c.id),
+        amount: money(c.amount),
+        method: c.method,
+        reference: c.reference,
+        paidOn: dateToIso(c.paid_on),
+        status: c.status,
+        recordedBy:
+          c.accounts_user_tontines_contribution_recorded_by_idToaccounts_user
+            .username,
+        reviewedBy:
+          c.accounts_user_tontines_contribution_reviewed_by_idToaccounts_user
+            ?.username ?? null,
+      }));
       return {
         participationId: id(m.id),
         username: m.accounts_user.username,
-        state: c ? c.status : 'NON_PAYE',
-        contribution: c
-          ? {
-              id: id(c.id),
-              amount: money(c.amount),
-              method: c.method,
-              reference: c.reference,
-              paidOn: dateToIso(c.paid_on),
-              status: c.status,
-              recordedBy:
-                c
-                  .accounts_user_tontines_contribution_recorded_by_idToaccounts_user
-                  .username,
-              reviewedBy:
-                c
-                  .accounts_user_tontines_contribution_reviewed_by_idToaccounts_user
-                  ?.username ?? null,
-            }
-          : null,
+        state: paymentState(
+          due,
+          paid,
+          live.some((c) => c.status === ContributionStatus.PENDING),
+        ),
+        paid: paid.toFixed(2),
+        remaining: Prisma.Decimal.max(due.minus(paid), 0).toFixed(2),
+        contribution: contributions[0] ?? null,
+        contributions,
       };
     });
-    const expected = (
-      tontine.contribution_amount ?? new Prisma.Decimal(0)
-    ).times(members.length);
+    const expected = due.times(members.length);
     const today = todayIso();
     return {
       id: id(round.id),
@@ -372,24 +382,30 @@ export class TontinesService {
       throw new BadRequestException('La référence dépasse 100 caractères.');
     }
 
-    let amount: Prisma.Decimal;
+    // Sans montant : le reste dû, calculé plus bas sous verrou.
+    let requested: Prisma.Decimal | null;
     try {
-      amount =
+      requested =
         input.amount === undefined ||
         input.amount === null ||
         input.amount === ''
-          ? new Prisma.Decimal(tontine.contribution_amount ?? 0)
+          ? null
           : new Prisma.Decimal(input.amount);
     } catch {
       throw new BadRequestException('Montant invalide.');
     }
-    if (amount.lte(0) || amount.decimalPlaces() > 2 || amount.gte(1e10)) {
+    if (
+      requested &&
+      (requested.lte(0) || requested.decimalPlaces() > 2 || requested.gte(1e10))
+    ) {
       throw new BadRequestException(
         'Le montant doit être positif, avec au plus 2 décimales.',
       );
     }
 
     return this.prisma.$transaction(async (tx) => {
+      // Même verrou que Django : deux saisies simultanées ne dépassent pas le dû.
+      await tx.$queryRaw`SELECT id FROM tontines_round WHERE id = ${roundId} FOR UPDATE`;
       const [freshTontine, round, participation] = await Promise.all([
         tx.tontines_tontine.findUniqueOrThrow({
           where: { id: tontine.id },
@@ -410,15 +426,41 @@ export class TontinesService {
       if (
         !participation ||
         participation.tontine_id !== tontine.id ||
-        participation.status !== ParticipationStatus.ACTIVE
+        !takesPartIn(participation, round.number)
       ) {
-        throw new BadRequestException(
-          'Ce membre ne fait pas partie de la tontine.',
-        );
+        throw new BadRequestException('Ce membre ne participe pas à ce tour.');
       }
       if (!collector && participation.user_id !== user.id) {
         throw new ForbiddenException(
           'Tu ne peux déclarer que ta propre cotisation.',
+        );
+      }
+
+      const live = await tx.tontines_contribution.findMany({
+        where: {
+          round_id: round.id,
+          participation_id: participation.id,
+          status: {
+            in: [ContributionStatus.PENDING, ContributionStatus.CONFIRMED],
+          },
+        },
+        select: { amount: true, status: true },
+      });
+      if (live.some((c) => c.status === ContributionStatus.PENDING)) {
+        throw new ConflictException(
+          'Un versement de ce membre attend déjà une confirmation pour ce tour.',
+        );
+      }
+      const remaining = new Prisma.Decimal(
+        tontine.contribution_amount ?? 0,
+      ).minus(sumAmounts(live));
+      if (remaining.lte(0)) {
+        throw new ConflictException('Ce membre a déjà tout payé pour ce tour.');
+      }
+      const amount = requested ?? remaining;
+      if (amount.gt(remaining)) {
+        throw new BadRequestException(
+          `Il reste ${remaining.toFixed(2)} ${tontine.currency} à payer pour ce tour.`,
         );
       }
 
@@ -454,7 +496,7 @@ export class TontinesService {
           error.code === 'P2002'
         ) {
           throw new ConflictException(
-            'Une cotisation est déjà enregistrée pour ce membre sur ce tour.',
+            'Un versement de ce membre attend déjà une confirmation pour ce tour.',
           );
         }
         throw error;

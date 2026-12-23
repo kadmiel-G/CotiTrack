@@ -21,7 +21,10 @@ services:
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_TIME_ZONE
-        value: Africa/Abidjan
+        value: Africa/Lagos
+      # Numéro WhatsApp d'aide affiché sur « Mot de passe oublié » (ex. 2290197000000).
+      - key: SUPPORT_WHATSAPP
+        sync: false
       # Ajoute ici ton futur nom de domaine (le domaine *.onrender.com est ajouté tout seul).
       - key: DJANGO_ALLOWED_HOSTS
         sync: false
@@ -58,7 +61,7 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: DJANGO_TIME_ZONE
-        value: Africa/Abidjan
+        value: Africa/Lagos
       # Origines autorisées à appeler l'API (ex. ton app mobile web), séparées par des virgules.
       - key: CORS_ORIGINS
         sync: false

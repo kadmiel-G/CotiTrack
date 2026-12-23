@@ -27,28 +27,46 @@ toute modification d'un côté doit être reportée de l'autre.
 1. **Créer une tontine** : montant, devise (XOF par défaut), fréquence
    (quotidienne, hebdomadaire, mensuelle ou tous les N jours), date du premier tour.
    L'organisateur en est automatiquement membre et collecteur.
-2. **Inviter** : chaque tontine a un code d'invitation (ex. `K7M2QX9P`). Les membres
-   le saisissent depuis leur compte, ou l'organisateur les ajoute par nom d'utilisateur.
+2. **Inviter** : chaque tontine a un code d'invitation (ex. `K7M2QX9P`). L'organisateur
+   envoie le lien par WhatsApp : il montre le groupe et le montant avant l'inscription.
+   Il peut aussi ajouter un membre inscrit, ou une personne sans smartphone par son
+   seul nom (un collecteur saisit alors ses paiements).
 3. **Ordre de passage** : réglable avec les flèches ou tiré au sort.
 4. **Lancer** (au moins 2 membres) : l'ordre, le montant et la fréquence sont figés,
    et un tour est généré par membre, avec son échéance et son bénéficiaire.
 5. **Cotiser** : un membre **déclare** son paiement (en attente) ; un collecteur le
    **confirme** ou le **rejette avec un motif**. Une cotisation saisie par un collecteur
    pour un autre membre est confirmée directement. Un collecteur ne confirme jamais
-   sa propre cotisation (sauf l'organisateur).
+   sa propre cotisation (sauf l'organisateur). Un tour peut se payer en plusieurs
+   versements, sans dépasser le montant dû.
+   **Corriger** tant que le tour est ouvert : le membre annule sa déclaration en
+   attente ; l'organisateur annule un versement confirmé, avec un motif.
 6. **Clôturer le tour** quand la cagnotte est remise : le montant remis et les impayés
-   sont inscrits au journal. Le dernier tour clôturé termine la tontine.
+   sont inscrits au journal. Les tours se clôturent dans l'ordre, et le bénéficiaire
+   confirme avoir reçu la cagnotte. Le dernier tour clôturé termine la tontine.
+   **Remplacer un membre** après le lancement : la nouvelle personne prend sa place et
+   cotise à partir du premier tour non payé. Impossible pour quelqu'un qui a déjà eu
+   la cagnotte, ou dont le tour en cours est payé en partie.
+7. **Archiver** une tontine terminée, ou un brouillon créé par erreur.
 
 Chaque action est inscrite au **journal d'audit**, en lecture seule pour tout le
-monde, administrateurs compris.
+monde, administrateurs compris. Dans l'administration Django, les tontines, tours et
+cotisations se consultent sans se modifier : les corrections passent par le site.
+
+### Accès au compte
+
+- **Code de secours** : affiché une seule fois (à l'inscription sans e-mail, ou depuis
+  le tableau de bord), il permet de choisir un nouveau mot de passe sans e-mail.
+- **Essais limités** : 8 par personne et par réseau, 30 par compte et 100 par réseau,
+  toutes les 15 minutes, en commun entre le site et l'API.
 
 ### Rôles
 
 | Rôle | Où | Droits |
 |---|---|---|
-| Organisateur | tontine | Tout : paramètres, membres, ordre, lancement, suspension, cotisations |
+| Organisateur | tontine | Tout : paramètres, membres, ordre, lancement, suspension, archivage, cotisations et corrections |
 | Collecteur | tontine | Saisir, confirmer et rejeter les cotisations ; clôturer les tours |
-| Membre | tontine | Voir la tontine, déclarer sa propre cotisation |
+| Membre | tontine | Voir la tontine, déclarer (et annuler) sa cotisation, confirmer la réception de sa cagnotte |
 | `ADMIN` | plateforme | Gère toutes les tontines |
 | `AUDITOR` | plateforme | Voit toutes les tontines, en lecture seule |
 
@@ -89,7 +107,7 @@ npm run start:dev                 # http://localhost:3000/api
 ## Tests
 
 ```bash
-python manage.py test             # 34 tests Django (règles métier, droits, parcours web)
+python manage.py test             # tests Django (règles métier, droits, parcours web)
 cd backend && npm test            # tests unitaires de l'API
 cd backend && npm run test:e2e    # tests de bout en bout (base PostgreSQL requise)
 ```

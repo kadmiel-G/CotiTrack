@@ -8,8 +8,8 @@
         <h1>Tour {{ round.number }}
             {% if round.status == "CLOTURE" %}<span class="badge badge-success">Clôturé</span>{% elif status.is_late %}<span class="badge badge-danger">Échéance dépassée</span>{% else %}<span class="badge badge-primary">Ouvert</span>{% endif %}
         </h1>
-        <p>La cagnotte va à <strong>{{ round.beneficiary.user.username }}</strong>. Échéance le {{ round.due_date|date:"j F Y" }}.
-        {% if round.closed_at %}Clôturé le {{ round.closed_at|date:"j M Y à H:i" }} par {{ round.closed_by.username }}.{% endif %}</p>
+        <p>La cagnotte va à <strong>{{ round.beneficiary.user.display_name }}</strong>. Échéance le {{ round.due_date|date:"j F Y" }}.
+        {% if round.closed_at %}Clôturé le {{ round.closed_at|date:"j M Y à H:i" }} par {{ round.closed_by.display_name }}.{% endif %}</p>
     </div>
     <div class="actions">
         {% if previous_round %}<a class="btn btn-secondary btn-sm" href="{% url 'round_detail' previous_round.pk %}">← Tour {{ previous_round.number }}</a>{% endif %}
@@ -17,48 +17,42 @@
     </div>
 </div>
 
+{% if round.status == "CLOTURE" %}
+    {% if round.received_at %}<div class="notice notice-success">{{ round.beneficiary.user.display_name }} a confirmé avoir reçu la cagnotte le {{ round.received_at|date:"j F Y" }}.</div>
+    {% elif is_beneficiary %}
+    <section class="card">
+        <div class="card-header"><h2>As-tu reçu la cagnotte ?</h2></div>
+        <p>{{ round.closed_by.display_name }} indique t'avoir remis <strong>{{ status.collected|money:tontine.currency }}</strong>. Confirme seulement si tu as bien reçu cette somme.</p>
+        <form method="post" action="{% url 'round_receive' round.pk %}">{% csrf_token %}<button class="btn btn-success">Oui, j'ai reçu {{ status.collected|money:tontine.currency }}</button></form>
+    </section>
+    {% elif not round.beneficiary.user.is_guest %}<div class="notice">{{ round.beneficiary.user.display_name }} n'a pas encore confirmé avoir reçu la cagnotte.</div>{% endif %}
+{% endif %}
+
 <div class="stats">
     <div class="stat"><div class="label">Collecté et confirmé</div><div class="value num is-gold">{{ status.collected|money:tontine.currency }}</div></div>
     <div class="stat"><div class="label">Attendu</div><div class="value num">{{ status.expected|money:tontine.currency }}</div></div>
     <div class="stat"><div class="label">En attente</div><div class="value">{{ status.pending|length }}</div></div>
-    <div class="stat"><div class="label">Sans cotisation</div><div class="value{% if status.unpaid %} is-alert{% endif %}">{{ status.unpaid|length }}</div></div>
+    <div class="stat"><div class="label">Reste à recevoir</div><div class="value num{% if status.missing %} is-alert{% endif %}">{{ status.missing|money:tontine.currency }}</div></div>
 </div>
 
 <section class="card">
     <div class="card-header"><h2>Cotisations des membres</h2></div>
     <div class="table-wrap">
     <table class="stack">
-        <thead><tr><th>Membre</th><th>Montant</th><th>Paiement</th><th>Statut</th><th></th></tr></thead>
+        <thead><tr><th>Membre</th><th>Payé</th><th>Statut</th><th>Versements</th></tr></thead>
         <tbody>
-        {% for row in rows %}
-            {% with c=row.contribution p=row.participation %}
+        {% for row in status.rows %}
+            {% with p=row.participation %}
             <tr>
-                <td><strong>{{ p.user.username }}</strong></td>
-                <td class="num" data-label="Montant">{% if c %}{{ c.amount|money:tontine.currency }}{% else %}—{% endif %}</td>
-                <td class="small"{% if c %} data-label="Paiement"{% endif %}>
-                    {% if c %}{{ c.get_method_display }}, le {{ c.paid_on|date:"j M" }}{% if c.reference %}<br><span class="muted">réf. {{ c.reference }}</span>{% endif %}
-                    <br><span class="muted">saisie par {{ c.recorded_by.username }}{% if c.reviewed_by %}, confirmée par {{ c.reviewed_by.username }}{% endif %}</span>{% endif %}
-                </td>
+                <td><strong>{{ p.user.display_name }}</strong>{% if p.user_id == request.user.pk %} <span class="small muted">c'est toi</span>{% endif %}{% if p.has_left %} <span class="badge badge-plain">Remplacé depuis</span>{% endif %}</td>
+                <td class="num" data-label="Payé">{{ row.paid|money }} <span class="muted">sur {{ status.due|money:tontine.currency }}</span></td>
                 <td data-label="Statut">
-                    {% if not c %}<span class="badge badge-danger">Non payé</span>
-                    {% elif c.status == "CONFIRMEE" %}<span class="badge badge-success">Confirmée</span>
-                    {% else %}<span class="badge badge-warning">En attente</span>{% endif %}
+                    {% if row.state == "paid" %}<span class="badge badge-success">Payé</span>
+                    {% elif row.state == "pending" %}<span class="badge badge-warning">En attente</span>
+                    {% elif row.state == "partial" %}<span class="badge badge-warning">Partiel, reste {{ row.remaining|money:tontine.currency }}</span>
+                    {% else %}<span class="badge badge-danger">Non payé</span>{% endif %}
                 </td>
-                <td class="cell-actions">
-                    {% if c and c.status == "EN_ATTENTE" and can_collect and round.status == "OUVERT" %}
-                    <div class="actions">
-                        <form class="inline" method="post" action="{% url 'contribution_confirm' c.pk %}">{% csrf_token %}<button class="btn btn-success btn-sm">Confirmer</button></form>
-                        <details>
-                            <summary class="small">Rejeter</summary>
-                            <form method="post" action="{% url 'contribution_reject' c.pk %}">
-                                {% csrf_token %}
-                                <input type="text" name="reason" placeholder="Motif (obligatoire)" required maxlength="255">
-                                <button class="btn btn-danger btn-sm" style="margin-top:6px">Rejeter</button>
-                            </form>
-                        </details>
-                    </div>
-                    {% endif %}
-                </td>
+                <td>{% include "tontines/_payments.html" %}</td>
             </tr>
             {% endwith %}
         {% endfor %}
@@ -68,10 +62,13 @@
 </section>
 
 <div class="grid grid-2">
+{% if my_row and my_row.state == "paid" and round.status == "OUVERT" and not form %}
+    <section class="card"><p class="empty">Tu as tout payé pour ce tour. Merci !</p></section>
+{% endif %}
 {% if form %}
     <section class="card">
         <div class="card-header"><h2>{% if can_collect %}Enregistrer une cotisation{% else %}Déclarer mon paiement{% endif %}</h2></div>
-        <p class="muted">{% if can_collect %}Une cotisation saisie par un collecteur est confirmée directement.{% else %}Ta déclaration sera confirmée par un collecteur.{% endif %}</p>
+        <p class="muted">{% if can_collect %}Le versement est confirmé directement. Tu peux saisir une partie du montant.{% else %}Un collecteur confirmera ta déclaration. Tu peux payer en plusieurs fois.{% endif %}</p>
         <form method="post" action="{% url 'contribution_add' round.pk %}" novalidate>
             {% csrf_token %}
             {% if form.participation.is_hidden %}{{ form.participation }}{% else %}{% include "tontines/_field.html" with field=form.participation %}{% endif %}
@@ -91,12 +88,14 @@
 {% if can_collect and round.status == "OUVERT" and tontine.status == "ACTIVE" %}
     <section class="card">
         <div class="card-header"><h2>Clôturer le tour</h2></div>
-        <p>À faire une fois la cagnotte remise à <strong>{{ round.beneficiary.user.username }}</strong>. Le montant remis et les éventuels impayés sont inscrits au journal.</p>
+        <p>À faire une fois la cagnotte remise à <strong>{{ round.beneficiary.user.display_name }}</strong>. Le montant remis et les éventuels impayés sont inscrits au journal.</p>
         {% if status.pending %}<div class="notice">Confirme ou rejette d'abord les cotisations en attente.</div>{% endif %}
-        {% if status.unpaid %}<div class="notice">Membres sans cotisation : {% for p in status.unpaid %}{{ p.user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
-        <form method="post" action="{% url 'round_close' round.pk %}" onsubmit="return confirm('Clôturer le tour {{ round.number }} ? Cette action est définitive.');">
+        {% if status.unpaid %}<div class="notice">Membres sans cotisation : {% for p in status.unpaid %}{{ p.user.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
+        {% if status.partial %}<div class="notice">Versements incomplets : {% for row in status.partial %}{{ row.participation.user.display_name }} (reste {{ row.remaining|money:tontine.currency }}){% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
+        {% if earlier_open %}<div class="notice">Clôture d'abord le <a href="{% url 'round_detail' earlier_open.pk %}">tour {{ earlier_open.number }}</a>.</div>{% endif %}
+        <form method="post" action="{% url 'round_close' round.pk %}" onsubmit="return confirm('Clôturer le tour {{ round.number }} ?{% if status.missing %} Il manque encore {{ status.missing|money:tontine.currency }}.{% endif %} Cette action est définitive.');">
             {% csrf_token %}
-            <button class="btn" {% if status.pending %}disabled{% endif %}>Clôturer : {{ status.collected|money:tontine.currency }} remis</button>
+            <button class="btn" {% if status.pending or earlier_open %}disabled{% endif %}>Clôturer : {{ status.collected|money:tontine.currency }} remis</button>
         </form>
     </section>
 {% endif %}
@@ -104,11 +103,11 @@
 
 {% if rejected %}
 <section class="card">
-    <div class="card-header"><h2>Cotisations rejetées</h2></div>
+    <div class="card-header"><h2>Cotisations rejetées ou annulées</h2></div>
     <ul class="list">
         {% for c in rejected %}
-        <li><div class="grow"><strong>{{ c.participation.user.username }}</strong>, <span class="num">{{ c.amount|money:tontine.currency }}</span>
-            <div class="meta">Rejetée par {{ c.reviewed_by.username }} le {{ c.reviewed_at|date:"j M Y" }} : {{ c.rejection_reason }}</div></div></li>
+        <li><div class="grow"><strong>{{ c.participation.user.display_name }}</strong>, <span class="num">{{ c.amount|money:tontine.currency }}</span>
+            <div class="meta">{{ c.get_status_display }} par {{ c.reviewed_by.display_name }} le {{ c.reviewed_at|date:"j M Y" }}{% if c.rejection_reason %} : {{ c.rejection_reason }}{% endif %}</div></div></li>
         {% endfor %}
     </ul>
 </section>

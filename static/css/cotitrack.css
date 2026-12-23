@@ -486,3 +486,7 @@ a.avatar:hover { background: var(--indigo); color: #fff; }
 .check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; cursor: pointer; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--indigo); }
 .form-hint { margin: 6px 0 18px; color: var(--ink-soft); font-size: .88rem; }
+
+/* --- Versements d'un tour --------------------------------------------------- */
+.payment + .payment { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.payment .actions { margin-top: 8px; }

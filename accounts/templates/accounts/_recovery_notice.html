@@ -1,0 +1,7 @@
+{% if suggest_recovery_code %}
+<section class="card">
+    <div class="card-header"><h2>Protège ton compte</h2></div>
+    <p>Crée un code de secours pour ne pas perdre tes tontines si tu oublies ton mot de passe.</p>
+    <a class="btn btn-sm" href="{% url 'recovery_code' %}">Créer mon code</a>
+</section>
+{% endif %}

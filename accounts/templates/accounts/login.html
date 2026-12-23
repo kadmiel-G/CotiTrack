@@ -10,7 +10,7 @@
 <form method="post">
     {% csrf_token %}
     {% if form.errors %}
-        <p class="error-box" role="alert">Identifiant ou mot de passe incorrect. Vérifie les deux, puis réessaie.</p>
+        <p class="error-box" role="alert">{{ form.non_field_errors.0|default:"Indique ton nom et ton mot de passe." }}</p>
     {% endif %}
     <input type="hidden" name="next" value="{{ next }}">
     <div class="field">

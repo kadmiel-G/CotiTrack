@@ -2,23 +2,15 @@ from decimal import Decimal, InvalidOperation
 
 from django import template
 
+from tontines.money import format_money
+
 register = template.Library()
 
 
 @register.filter
 def money(value, currency=""):
-    """10000.00 → « 10 000 XOF » ; garde les centimes seulement s'il y en a."""
-    if value in (None, ""):
-        return "—"
-    try:
-        amount = Decimal(value)
-    except (InvalidOperation, TypeError, ValueError):
-        return value
-    if amount == amount.to_integral_value():
-        text = f"{int(amount):,}".replace(",", "\u202f")
-    else:
-        text = f"{amount:,.2f}".replace(",", "\u202f").replace(".", ",")
-    return f"{text} {currency}".strip()
+    """10000.00 → « 10 000 FCFA »."""
+    return format_money(value, currency)
 
 
 @register.filter

@@ -1,13 +1,19 @@
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 
-from .forms import LoginForm, ResetPasswordForm, SignUpForm
+from . import recovery, throttle
+from .forms import LoginForm, RecoverForm, ResetPasswordForm, SignUpForm
 
 
 def remember_device(request):
@@ -26,6 +32,8 @@ def home(request):
     return render(request, "accounts/home.html")
 
 
+@never_cache
+@sensitive_post_parameters()
 def signup(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
@@ -34,7 +42,15 @@ def signup(request):
         user = form.save()
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         remember_device(request)
-        return redirect(request.GET.get("next") if _safe(request) else "dashboard")
+        if user.first_name:
+            messages.success(
+                request, f"Bienvenue ! Pour te reconnecter, ton identifiant est {user.username}."
+            )
+        target = request.GET.get("next") if _safe(request) else reverse("dashboard")
+        if user.email and settings.EMAIL_ENABLED:
+            return redirect(target)
+        # Sans e-mail, ce code est le seul moyen de retrouver le compte.
+        return _show_code(request, user, target)
     return render(request, "accounts/signup.html", {"form": form})
 
 
@@ -58,6 +74,60 @@ class LoginView(auth_views.LoginView):
         return response
 
 
+# --- Code de secours : retrouver son compte sans e-mail ---
+
+def _show_code(request, user, target):
+    """Affiche un nouveau code. C'est la seule fois où il est visible."""
+    return render(request, "accounts/recovery_code.html", {
+        "code": recovery.create_code(user), "account": user, "target": target,
+    })
+
+
+@never_cache
+@sensitive_post_parameters()
+@login_required
+def recovery_code(request):
+    user = request.user
+    if not recovery.can_use(user):
+        messages.error(request, "Ce compte n'utilise pas de code de secours.")
+        return redirect("dashboard")
+    error = ""
+    if request.method == "POST":
+        # Le mot de passe est redemandé : un téléphone prêté ne suffit pas.
+        ip = throttle.client_ip(request)
+        if not throttle.allow("login", user.username, ip):
+            error = throttle.TOO_MANY
+        elif user.check_password(request.POST.get("password", "")):
+            throttle.succeeded("login", user.username, ip)
+            return _show_code(request, user, reverse("dashboard"))
+        else:
+            error = "Mot de passe incorrect."
+    return render(request, "accounts/recovery_code_new.html", {
+        "error": error, "has_code": hasattr(user, "recovery_code"),
+    })
+
+
+@never_cache
+@sensitive_post_parameters()
+def recover(request):
+    """Mot de passe oublié : nom + code de secours + nouveau mot de passe."""
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+    form = RecoverForm(request, request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        user = form.user
+        with transaction.atomic():
+            # Les sessions ouvertes avec l'ancien mot de passe sont fermées.
+            form.set_password_and_save(user, "password1")
+            # Un code ne sert qu'une fois.
+            user.recovery_code.delete()
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        request.session.set_expiry(0)
+        messages.success(request, "Ton mot de passe est changé. Voici ton nouveau code de secours.")
+        return _show_code(request, user, reverse("dashboard"))
+    return render(request, "accounts/recover.html", {"form": form})
+
+
 # --- Mot de passe oublié : un e-mail avec un lien (et le rappel du nom d'utilisateur) ---
 
 class PasswordResetView(auth_views.PasswordResetView):
@@ -70,6 +140,8 @@ class PasswordResetView(auth_views.PasswordResetView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["email_enabled"] = settings.EMAIL_ENABLED
+        context["support_whatsapp"] = settings.SUPPORT_WHATSAPP
+        context["help_text"] = "Bonjour, j'ai oublié mon mot de passe CotiTrack."
         return context
 
     def post(self, request, *args, **kwargs):

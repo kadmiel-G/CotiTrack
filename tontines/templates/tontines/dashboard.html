@@ -20,6 +20,49 @@
     <div class="stat"><div class="label">Cotisé et confirmé</div><div class="value num">{{ total_paid|money }}</div></div>
 </div>
 
+{% include "accounts/_recovery_notice.html" %}
+{% for round in to_acknowledge %}
+<section class="card">
+    <div class="card-header"><h2>As-tu reçu ta cagnotte ?</h2></div>
+    <p>Le tour {{ round.number }} de <strong>{{ round.tontine.name }}</strong> est clôturé : la cagnotte t'aurait été remise.</p>
+    <a class="btn btn-sm" href="{% url 'round_detail' round.pk %}">Voir et confirmer</a>
+</section>
+{% endfor %}
+
+{% if my_rejected %}
+<section class="card card-alert">
+    <div class="card-header"><h2>Paiement rejeté</h2><span class="badge badge-danger">{{ my_rejected|length }}</span></div>
+    <ul class="list">
+        {% for c in my_rejected %}
+        <li>
+            <div class="grow">
+                <strong>{{ c.round.tontine.name }}</strong>, tour {{ c.round.number }}, <span class="num">{{ c.amount|money:c.round.tontine.currency }}</span>
+                <div class="meta">Motif : {{ c.rejection_reason }}</div>
+            </div>
+            <a class="btn btn-sm" href="{% url 'round_detail' c.round_id %}">Déclarer à nouveau</a>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+{% if my_today %}
+<section class="card">
+    <div class="card-header"><h2>À payer aujourd'hui</h2></div>
+    <ul class="list">
+        {% for round in my_today %}
+        <li>
+            <div class="grow">
+                <strong>{{ round.tontine.name }}</strong>, tour {{ round.number }}
+                <div class="meta">{{ round.my_remaining|money:round.tontine.currency }}. La cagnotte va à {{ round.beneficiary.user.display_name }}.</div>
+            </div>
+            <a class="btn btn-sm" href="{% url 'round_detail' round.pk %}">Déclarer mon paiement</a>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
 {% if my_late %}
 <section class="card card-alert">
     <div class="card-header"><h2>Cotisations en retard</h2><span class="badge badge-danger">{{ my_late|length }}</span></div>
@@ -28,7 +71,7 @@
         <li>
             <div class="grow">
                 <strong>{{ round.tontine.name }}</strong>, tour {{ round.number }}
-                <div class="meta">Échéance dépassée le {{ round.due_date|date:"j F Y" }}. La cagnotte va à {{ round.beneficiary.user.username }}.</div>
+                <div class="meta">Reste {{ round.my_remaining|money:round.tontine.currency }}. Échéance dépassée le {{ round.due_date|date:"j F Y" }}. La cagnotte va à {{ round.beneficiary.user.display_name }}.</div>
             </div>
             <a class="btn btn-sm" href="{% url 'round_detail' round.pk %}">Déclarer mon paiement</a>
         </li>
@@ -45,7 +88,7 @@
             {% for c in to_review %}
             <li>
                 <div class="grow">
-                    <strong>{{ c.participation.user.username }}</strong>, <span class="num">{{ c.amount|money:c.round.tontine.currency }}</span>
+                    <strong>{{ c.participation.user.display_name }}</strong>, <span class="num">{{ c.amount|money:c.round.tontine.currency }}</span>{% if c.amount != c.round.tontine.contribution_amount %} <span class="badge badge-warning">sur {{ c.round.tontine.contribution_amount|money:c.round.tontine.currency }}</span>{% endif %}
                     <div class="meta">{{ c.round.tontine.name }}, tour {{ c.round.number }}. {{ c.get_method_display }} le {{ c.paid_on|date:"j M" }}{% if c.reference %}, réf. {{ c.reference }}{% endif %}</div>
                 </div>
                 <div class="actions">
@@ -66,7 +109,7 @@
             <li>
                 <div class="grow">
                     <a href="{% url 'round_detail' round.pk %}">{{ round.tontine.name }}, tour {{ round.number }}</a>
-                    <div class="meta">Cagnotte pour {{ round.beneficiary.user.username }}</div>
+                    <div class="meta">Cagnotte pour {{ round.beneficiary.user.display_name }}</div>
                 </div>
                 <span class="badge badge-plain num">{{ round.due_date|date:"j M Y" }}</span>
             </li>

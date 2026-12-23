@@ -1,29 +1,59 @@
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, UserCreationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm, PasswordResetForm, SetPasswordMixin, UserCreationForm,
+)
 
+from . import recovery, throttle
 from .models import User
+from .names import available_username, to_username
 
 
 class SignUpForm(UserCreationForm):
-    email = forms.EmailField(required=True, label="Adresse e-mail")
+    """On tape son nom comme on veut ; l'identifiant de connexion en découle."""
+
+    username = forms.CharField(
+        max_length=150, label="Ton nom ou surnom",
+        help_text="Celui que ton groupe connaît, par exemple Maman Rachidath.",
+    )
+    email = forms.EmailField(
+        required=False, label="Adresse e-mail",
+        help_text="Elle sert à retrouver ton compte si tu oublies ton mot de passe.",
+    )
 
     class Meta:
         model = User
         fields = ("username", "email", "password1", "password2")
-        labels = {"username": "Nom d'utilisateur"}
-        help_texts = {"username": "Lettres, chiffres et @ . + - _ uniquement."}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["password1"].help_text = "Au moins 8 caractères, pas uniquement des chiffres."
+        self.fields["password1"].help_text = (
+            "Au moins 8 caractères, avec des lettres. N'y mets ni ton nom ni ton e-mail."
+        )
+        self.fields["password2"].help_text = ""
         self.fields["password1"].label = "Mot de passe"
         self.fields["password2"].label = "Confirmer le mot de passe"
         self.fields["username"].widget.attrs.update({"autocomplete": "username", "autofocus": True})
         self.fields["email"].widget.attrs.update({"autocomplete": "email"})
 
+    def clean_username(self):
+        typed = " ".join(self.cleaned_data["username"].split())
+        username = to_username(typed)
+        if username == typed:
+            if User.objects.filter(username__iexact=username).exists():
+                raise forms.ValidationError(
+                    f"Ce nom est déjà pris. Essaie par exemple {available_username(typed)}."
+                )
+            return username
+        # Nom avec des espaces ou des emojis : on le garde pour l'affichage.
+        username = available_username(typed)
+        if not username:
+            raise forms.ValidationError("Écris ton nom avec au moins une lettre ou un chiffre.")
+        self.instance.first_name = typed
+        return username
+
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
+        if email and User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("Un compte utilise déjà cette adresse e-mail.")
         return email
 
@@ -42,6 +72,51 @@ class LoginForm(AuthenticationForm):
         **AuthenticationForm.error_messages,
         "invalid_login": "Identifiant ou mot de passe incorrect. Vérifie les deux, puis réessaie.",
     }
+
+    def get_invalid_login_error(self):
+        username = self.cleaned_data.get("username", "")
+        if throttle.is_blocked("login", username, throttle.client_ip(self.request)):
+            return forms.ValidationError(throttle.TOO_MANY, code="throttled")
+        return super().get_invalid_login_error()
+
+
+class RecoverForm(SetPasswordMixin, forms.Form):
+    """Nouveau mot de passe grâce au code de secours."""
+
+    identifier = forms.CharField(
+        label="Ton nom d'utilisateur ou ton e-mail", max_length=254,
+        widget=forms.TextInput(attrs={"autocomplete": "username", "autocapitalize": "none", "autofocus": True}),
+    )
+    code = forms.CharField(
+        label="Code de secours", max_length=30,
+        help_text="Les 12 caractères notés à l'inscription. Les tirets et les majuscules ne comptent pas.",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "placeholder": "Ex. : K7M2-QX9P-4HTB"}),
+    )
+    password1, password2 = SetPasswordMixin.create_password_fields(
+        label1="Nouveau mot de passe", label2="Confirmer le nouveau mot de passe"
+    )
+
+    def __init__(self, request, *args, **kwargs):
+        self.request = request
+        self.user = None
+        super().__init__(*args, **kwargs)
+        self.fields["password1"].help_text = "Au moins 8 caractères, avec des lettres. N'y mets pas ton nom."
+        self.fields["password2"].help_text = ""
+
+    def clean(self):
+        self.validate_passwords()
+        data = super().clean()
+        if self.errors:
+            return data
+        ip = throttle.client_ip(self.request)
+        if not throttle.allow("recovery", data["identifier"], ip):
+            raise forms.ValidationError(throttle.TOO_MANY)
+        self.user = recovery.find_user(data["identifier"], data["code"])
+        if self.user is None:
+            raise forms.ValidationError("Nom ou code de secours incorrect. Vérifie les deux, puis réessaie.")
+        throttle.succeeded("recovery", data["identifier"], ip)
+        self.validate_password_for_user(self.user, "password1")
+        return data
 
 
 class ResetPasswordForm(PasswordResetForm):
