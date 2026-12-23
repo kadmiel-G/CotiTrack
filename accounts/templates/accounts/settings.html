@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Paramètres{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Paramètres</h1></div></div>
+
+<section class="card form-narrow" data-prefs>
+    <div class="card-header"><h2>Affichage</h2></div>
+    <p class="small muted">Ces choix restent sur ce téléphone.</p>
+    <fieldset class="choices">
+        <legend>Taille du texte</legend>
+        <label><input type="radio" name="size" value="" checked><span>Normale</span></label>
+        <label><input type="radio" name="size" value="lg"><span>Grande</span></label>
+        <label><input type="radio" name="size" value="xl"><span>Très grande</span></label>
+    </fieldset>
+    <fieldset class="choices">
+        <legend>Animations</legend>
+        <label><input type="radio" name="motion" value="" checked><span>Avec</span></label>
+        <label><input type="radio" name="motion" value="reduce"><span>Sans</span></label>
+    </fieldset>
+</section>
+
+<section class="card form-narrow">
+    <div class="card-header"><h2>Adresse e-mail</h2></div>
+    <p class="muted">Elle sert à te connecter{% if email_enabled %} et à retrouver ton compte{% endif %}.</p>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="email">
+        {% include "tontines/_field.html" with field=email_form.email %}
+        {% include "tontines/_field.html" with field=email_form.password %}
+        <button class="btn" type="submit">Enregistrer l'adresse</button>
+    </form>
+</section>
+
+<section class="card form-narrow">
+    <div class="card-header"><h2>Mot de passe</h2></div>
+    <p class="muted">Le changer déconnecte tes autres appareils.</p>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="password">
+        {% include "tontines/_field.html" with field=password_form.old_password %}
+        {% include "tontines/_field.html" with field=password_form.new_password1 %}
+        {% include "tontines/_field.html" with field=password_form.new_password2 %}
+        <button class="btn" type="submit">Changer le mot de passe</button>
+    </form>
+</section>
+
+{% if can_use_recovery %}
+<section class="card form-narrow">
+    <div class="card-header"><h2>Code de secours</h2></div>
+    <p>{% if has_recovery %}Tu as un code. En créer un nouveau annule l'ancien.{% else %}Tu n'as pas encore de code. Il te permet de retrouver ton compte si tu oublies ton mot de passe.{% endif %}</p>
+    <a class="btn btn-secondary" href="{% url 'recovery_code' %}">{% if has_recovery %}Créer un nouveau code{% else %}Créer mon code{% endif %}</a>
+</section>
+{% endif %}
+{% endblock %}

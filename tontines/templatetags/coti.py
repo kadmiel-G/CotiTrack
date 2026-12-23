@@ -42,6 +42,14 @@ def initials(user):
     return _initials(user.display_name)
 
 
+@register.simple_tag
+def has_business(user):
+    """Le menu ne propose l'espace entreprise qu'à qui gère un groupe de travail."""
+    from tontines.business import business_tontines
+
+    return business_tontines(user).exists()
+
+
 # --- Visages et ruche --------------------------------------------------------
 
 @register.simple_tag

@@ -2,10 +2,11 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import login
+from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -13,7 +14,10 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 
 from . import recovery, throttle
-from .forms import LoginForm, PortraitForm, RecoverForm, ResetPasswordForm, SignUpForm
+from .forms import (
+    ChangePasswordForm, EmailForm, LoginForm, NameForm, PortraitForm, RecoverForm,
+    ResetPasswordForm, SignUpForm,
+)
 from .models import User
 
 
@@ -65,6 +69,72 @@ def portrait(request):
         return redirect("dashboard")
     return render(request, "accounts/portrait.html", {
         "portraits": User.Portrait.choices, "form": form, "chosen": request.user.portrait,
+    })
+
+
+# --- Profil, paramètres et aide ---
+
+@login_required
+def profile(request):
+    """Mon nom, mon visage et mes chiffres. Visible par moi seul."""
+    from tontines.models import Contribution, Participation, Tontine
+
+    user = request.user
+    form = NameForm(request.POST or None, instance=user)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Ton nom est enregistré.")
+            return redirect("profile")
+        user.refresh_from_db()  # la page garde le nom actuel si la saisie est refusée
+    confirmed = Contribution.objects.filter(
+        participation__user=user, status=Contribution.Status.CONFIRMED
+    )
+    return render(request, "accounts/profile.html", {
+        "form": form,
+        "active_count": Participation.objects.filter(
+            user=user, status=Participation.Status.ACTIVE, tontine__status=Tontine.Status.ACTIVE
+        ).count(),
+        "organized_count": Tontine.objects.filter(created_by=user).count(),
+        "confirmed_count": confirmed.count(),
+        "on_time_count": confirmed.filter(paid_on__lte=F("round__due_date")).count(),
+    })
+
+
+@never_cache
+@sensitive_post_parameters()
+@login_required
+def account_settings(request):
+    """Affichage (gardé sur l'appareil), e-mail et mot de passe."""
+    action = request.POST.get("action") if request.method == "POST" else None
+    # Une copie : une saisie refusée ne doit pas changer request.user.
+    email_form = EmailForm(
+        request, request.POST if action == "email" else None,
+        instance=User.objects.get(pk=request.user.pk), prefix="email",
+    )
+    password_form = ChangePasswordForm(request, request.POST if action == "password" else None)
+    if action == "email" and email_form.is_valid():
+        email_form.save()
+        messages.success(request, "Ton adresse e-mail est enregistrée.")
+        return redirect("settings")
+    if action == "password" and password_form.is_valid():
+        # Les autres appareils sont déconnectés, celui-ci reste ouvert.
+        update_session_auth_hash(request, password_form.save())
+        messages.success(request, "Ton mot de passe est changé.")
+        return redirect("settings")
+    return render(request, "accounts/settings.html", {
+        "email_form": email_form, "password_form": password_form,
+        "email_enabled": settings.EMAIL_ENABLED,
+        "can_use_recovery": recovery.can_use(request.user),
+        "has_recovery": hasattr(request.user, "recovery_code"),
+    })
+
+
+@login_required
+def help_page(request):
+    return render(request, "accounts/help.html", {
+        "support_whatsapp": settings.SUPPORT_WHATSAPP,
+        "help_text": "Bonjour, j'ai besoin d'aide sur CotiTrack.",
     })
 
 

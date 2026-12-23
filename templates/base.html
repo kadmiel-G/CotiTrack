@@ -1,4 +1,4 @@
-{% load coti %}<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
     {% include "_head.html" %}
@@ -17,17 +17,12 @@
                     <a href="{% url 'dashboard' %}" {% if name == 'dashboard' %}aria-current="page"{% endif %}>Tableau de bord</a>
                     <a href="{% url 'tontine_list' %}" {% if name == 'tontine_list' or name == 'tontine_detail' or name == 'round_detail' or name == 'tontine_audit' or name == 'tontine_edit' %}aria-current="page"{% endif %}>Tontines</a>
                     <a href="{% url 'tontine_join' %}" {% if name == 'tontine_join' %}aria-current="page"{% endif %}>Rejoindre</a>
-                    <a href="{% url 'subscription' %}" {% if name == 'subscription' or name == 'plans' or name == 'plan_choose' %}aria-current="page"{% endif %}>Abonnement</a>
-                    {% if user.is_staff %}<a href="{% url 'billing_admin' %}" {% if name == 'billing_admin' %}aria-current="page"{% endif %}>Admin</a>{% endif %}
                 </nav>
                 {% endwith %}
-                <div class="account">
-                    <a class="account-face" href="{% url 'subscription' %}" title="Mon compte et mon abonnement" aria-label="Mon abonnement">{% user_face user %}</a>
-                    <form method="post" action="{% url 'logout' %}">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-quiet btn-sm">Se déconnecter</button>
-                    </form>
-                </div>
+                <button type="button" class="menu-toggle menu-open" data-menu-open aria-haspopup="dialog" aria-controls="menu" aria-label="Ouvrir le menu">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </button>
+                <noscript><a href="{% url 'profile' %}">Mon compte</a></noscript>
             {% else %}
                 <nav class="nav" aria-label="Compte">
                     <a href="{% url 'login' %}">Se connecter</a>
@@ -36,6 +31,7 @@
             {% endif %}
         </div>
     </header>
+    {% if user.is_authenticated %}{% include "_menu.html" %}{% endif %}
     <main class="container" id="contenu">
         {% if messages %}
             <ul class="messages" role="status">
