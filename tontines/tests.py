@@ -1,6 +1,9 @@
+import re
 from datetime import date, timedelta
 from decimal import Decimal
+from urllib.parse import unquote
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
 from django.urls import reverse
@@ -9,7 +12,9 @@ from django.utils import timezone
 from accounts.models import User
 
 from . import services
+from .business import business_data
 from .forms import TontineForm
+from .home import home_data
 from .models import AuditLog, Contribution, Participation, Round, Tontine, add_months
 
 
@@ -535,6 +540,97 @@ class TontineFormTests(TestCase):
         self.assertEqual(timezone.localdate(datetime(2026, 12, 24, 23, 30, tzinfo=tz.utc)), date(2026, 12, 25))
 
 
+class PortraitTests(Fixture):
+    def test_choose_portrait_then_back_to_initials(self):
+        self.client.force_login(self.org)
+        self.assertContains(self.client.get(reverse("dashboard")), "Choisis ton visage")
+        self.client.post(reverse("portrait"), {"portrait": "foulard"})
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.portrait, "foulard")
+        self.assertContains(self.client.get(reverse("dashboard")), "#foulard")
+        self.client.post(reverse("portrait"), {"portrait": ""})
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.portrait, "")
+
+    def test_unknown_portrait_is_refused(self):
+        self.client.force_login(self.org)
+        response = self.client.post(reverse("portrait"), {"portrait": "<script>"})
+        self.assertContains(response, "Choisis un des visages")
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.portrait, "")
+
+    def test_login_is_required(self):
+        self.assertEqual(self.client.get(reverse("portrait")).status_code, 302)
+
+    def test_every_choice_exists_in_the_drawing(self):
+        drawing = (settings.BASE_DIR / "static/img/portraits.svg").read_text()
+        for value in User.Portrait.values:
+            self.assertIn(f'<symbol id="{value}"', drawing)
+
+
+class HiveTests(Fixture):
+    def page(self):
+        self.client.force_login(self.org)
+        return self.client.get(reverse("tontine_detail", args=[self.tontine.pk]))
+
+    def test_states_of_an_overdue_round(self):
+        round_obj = self.launch()
+        services.record_contribution(
+            round_obj, self.bob, self.part(self.bob), method="ESPECES", paid_on=timezone.localdate()
+        )
+        response = self.page()
+        self.assertContains(response, 'class="cell cell-pending"', count=1)
+        self.assertContains(response, 'class="cell cell-late cell-receives"', count=1)
+        self.assertContains(response, "en retard")
+
+    def test_positions_are_not_localised(self):
+        self.launch()
+        self.assertContains(self.page(), "--x: 0.5; --y: 0")
+
+    def test_large_group_is_capped(self):
+        people = [make_user(f"m{i}") for i in range(30)]
+        for user in people:
+            Participation.objects.create(tontine=self.tontine, user=user)
+        self.assertContains(self.page(), "<b>+8</b>")
+
+
+class HomeDataTests(Fixture):
+    def test_late_payment_and_next_payout(self):
+        self.launch()
+        data = home_data(self.bob)
+        self.assertTrue(data["to_pay_late"])
+        self.assertEqual(data["to_pay"].number, 1)
+        self.assertEqual(data["next_payout"].number, 2)
+        self.assertEqual(data["next_payout"].pot, Decimal("30000"))
+
+    def test_next_payment_skips_what_awaits_confirmation(self):
+        self.tontine.start_date = timezone.localdate() + timedelta(days=3)
+        self.tontine.save()
+        round_obj = self.launch()
+        self.assertEqual(home_data(self.bob)["to_pay"].number, 1)
+        services.record_contribution(
+            round_obj, self.bob, self.part(self.bob), method="ESPECES", paid_on=timezone.localdate()
+        )
+        self.assertEqual(home_data(self.bob)["to_pay"].number, 2)
+
+    def test_partial_payment_leaves_the_rest(self):
+        self.tontine.start_date = timezone.localdate() + timedelta(days=3)
+        self.tontine.save()
+        round_obj = self.launch()
+        services.record_contribution(
+            round_obj, self.org, self.part(self.org), amount=Decimal("4000"),
+            method="ESPECES", paid_on=timezone.localdate(),
+        )
+        self.assertEqual(home_data(self.org)["to_pay"].my_remaining, Decimal("6000"))
+
+    def test_suspended_tontine_asks_for_nothing(self):
+        self.launch()
+        services.set_suspended(self.tontine, self.org, True)
+        data = home_data(self.bob)
+        self.assertIsNone(data["to_pay"])
+        self.assertIsNone(data["next_payout"])
+
+
 class ReplaceMemberTests(Fixture):
     """Ordre de passage : awa (tour 1), bob (tour 2), carla (tour 3)."""
 
@@ -674,3 +770,113 @@ class LeaveAndAdminTests(Fixture):
             "frequency": "MENSUELLE", "start_date": "demain",
         })
         self.assertNotContains(page, "Saisissez")
+
+
+class ReminderTests(Fixture):
+    def setUp(self):
+        super().setUp()
+        self.round = self.launch()
+
+    def page(self, user):
+        self.client.force_login(user)
+        return self.client.get(reverse("round_detail", args=[self.round.pk]))
+
+    def test_collector_gets_ready_messages(self):
+        services.record_contribution(
+            self.round, self.org, self.part(self.bob), amount=Decimal("4000"),
+            method="ESPECES", paid_on=timezone.localdate(),
+        )
+        data = self.page(self.org).context["reminders"]
+        # Pas soi-même : seulement bob (partiel) et carla.
+        self.assertEqual([m["user"].username for m in data["members"]], ["bob", "carla"])
+        text = unquote(data["members"][0]["url"])
+        self.assertIn("6\u202f000 FCFA", text)
+        self.assertIn(f"/tours/{self.round.pk}/", text)
+
+    def test_group_message_names_nobody(self):
+        text = unquote(self.page(self.org).context["reminders"]["group"])
+        self.assertIn("2 cotisations", text)
+        self.assertNotIn("bob", text)
+        self.assertNotIn("carla", text)
+
+    def test_member_cannot_remind(self):
+        response = self.page(self.bob)
+        self.assertIsNone(response.context["reminders"])
+        self.assertNotContains(response, 'id="relancer"')
+
+    def test_nobody_left_to_remind(self):
+        for user in (self.bob, self.carla):
+            services.record_contribution(
+                self.round, self.org, self.part(user), method="ESPECES", paid_on=timezone.localdate()
+            )
+        self.assertIsNone(self.page(self.org).context["reminders"])
+
+
+class ShareTests(Fixture):
+    def test_only_after_receipt_and_only_for_the_beneficiary(self):
+        round_obj = self.launch()
+        services.record_contribution(
+            round_obj, self.org, self.part(self.bob), method="ESPECES", paid_on=timezone.localdate()
+        )
+        url = reverse("round_share", args=[round_obj.pk])
+        self.client.force_login(self.org)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        services.close_round(round_obj, self.org)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertRedirects(self.client.post(reverse("round_receive", args=[round_obj.pk])), url)
+        page = self.client.get(url)
+        # Le message prêt à envoyer ne contient ni montant ni nom du groupe.
+        link = re.search(r'href="(https://wa\.me/[^"]+)"', page.content.decode())[1]
+        self.assertNotIn("000", unquote(link))
+        self.assertNotIn("marché", unquote(link))
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class GoalTests(Fixture):
+    def test_goal_is_private_and_shown_at_home(self):
+        self.launch()
+        self.client.force_login(self.bob)
+        url = reverse("goal_update", args=[self.tontine.pk])
+        self.client.post(url, {"goal": "Ma machine à coudre"})
+        self.assertEqual(self.part(self.bob).goal, "Ma machine à coudre")
+        self.assertContains(self.client.get(reverse("dashboard")), "Ma machine à coudre")
+        self.client.force_login(self.org)
+        page = self.client.get(reverse("tontine_detail", args=[self.tontine.pk]))
+        self.assertNotContains(page, "Ma machine à coudre")
+
+    def test_outsider_cannot_write(self):
+        self.client.force_login(self.outsider)
+        response = self.client.post(reverse("goal_update", args=[self.tontine.pk]), {"goal": "x"})
+        self.assertEqual(response.status_code, 404)
+
+
+class BusinessTests(Fixture):
+    def test_adds_up_work_groups_per_currency(self):
+        self.tontine.group_type = Tontine.GroupType.WORK
+        self.tontine.save()
+        self.launch()
+        data = business_data(self.org)
+        self.assertEqual([t["tontine"] for t in data["teams"]], [self.tontine])
+        self.assertEqual(data["totals"][0]["expected"], Decimal("30000"))
+        self.assertEqual(data["totals"][0]["missing"], 3)
+        self.assertEqual(data["totals"][0]["late"], 1)
+        self.client.force_login(self.org)
+        self.assertContains(self.client.get(reverse("business")), "3 paiements manquants")
+        self.assertContains(self.client.get(reverse("dashboard")), reverse("business"))
+
+    def test_simple_member_and_other_groups_are_left_out(self):
+        self.launch()
+        self.assertEqual(business_data(self.org)["teams"], [])
+        self.tontine.group_type = Tontine.GroupType.WORK
+        self.tontine.save()
+        self.assertEqual(business_data(self.bob)["teams"], [])
+
+    def test_group_type_is_saved_from_the_form(self):
+        self.client.force_login(self.outsider)
+        self.assertContains(self.client.get(reverse("tontine_create") + "?groupe=TRAVAIL"), 'value="TRAVAIL" checked')
+        self.client.post(reverse("tontine_create"), {
+            "group_type": "TRAVAIL", "name": "Atelier", "contribution_amount": "5000", "currency": "XOF",
+            "frequency": "MENSUELLE", "start_date": timezone.localdate().isoformat(),
+        })
+        self.assertEqual(Tontine.objects.get(name="Atelier").group_type, "TRAVAIL")

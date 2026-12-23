@@ -26,7 +26,17 @@ class Tontine(models.Model):
         MONTHLY = "MENSUELLE", "Mensuelle"
         CUSTOM = "PERSONNALISEE", "Personnalisée"
 
+    class GroupType(models.TextChoices):
+        FRIENDS = "AMIS", "Entre amis"
+        MARKET = "MARCHE", "Au marché"
+        FAMILY = "FAMILLE", "En famille"
+        WORK = "TRAVAIL", "Au travail"
+
     name = models.CharField("nom", max_length=150)
+    # Vide : non précisé. db_default : l'API NestJS ignore ce champ.
+    group_type = models.CharField(
+        "type de groupe", max_length=10, choices=GroupType.choices, blank=True, default="", db_default=""
+    )
     description = models.TextField(blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -150,6 +160,8 @@ class Participation(models.Model):
     # répond : l'ancien membre jusqu'à last_round, le nouveau dès first_round.
     first_round = models.PositiveIntegerField("premier tour", null=True, blank=True)
     last_round = models.PositiveIntegerField("dernier tour", null=True, blank=True)
+    # Ce que le membre veut faire de sa cagnotte. Lui seul le voit.
+    goal = models.CharField("projet", max_length=60, blank=True, default="", db_default="")
 
     class Meta:
         ordering = ["position", "joined_at"]
@@ -167,6 +179,11 @@ class Participation(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.tontine} ({self.role})"
+
+    @property
+    def can_set_goal(self):
+        """Tant que la cagnotte n'a pas été remise."""
+        return not self.rounds_won.filter(status=Round.Status.CLOSED).exists()
 
     @property
     def has_left(self):

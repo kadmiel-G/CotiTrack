@@ -124,3 +124,9 @@ class ResetPasswordForm(PasswordResetForm):
 
     def get_users(self, email):
         return super().get_users(email.strip())
+
+
+class PortraitForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ["portrait"]

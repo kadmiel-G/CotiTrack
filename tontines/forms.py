@@ -6,7 +6,7 @@ from django.utils import timezone
 from accounts.models import User
 from accounts.names import to_username
 
-from .models import Contribution, Tontine
+from .models import Contribution, Participation, Tontine
 from .money import parse_thousands
 
 CURRENCIES = [
@@ -44,7 +44,7 @@ class TontineForm(forms.ModelForm):
     class Meta:
         model = Tontine
         fields = (
-            "name", "description", "contribution_amount", "currency",
+            "group_type", "name", "description", "contribution_amount", "currency",
             "frequency", "interval_days", "start_date",
         )
         widgets = {
@@ -90,6 +90,14 @@ class TontineForm(forms.ModelForm):
         if data.get("frequency") != Tontine.Frequency.CUSTOM:
             data["interval_days"] = None
         return data
+
+
+class GoalForm(forms.ModelForm):
+    class Meta:
+        model = Participation
+        fields = ("goal",)
+        labels = {"goal": "Avec ma cagnotte, je veux"}
+        widgets = {"goal": forms.TextInput(attrs={"placeholder": "Ex. : acheter ma machine à coudre", "autocomplete": "off"})}
 
 
 class JoinForm(forms.Form):

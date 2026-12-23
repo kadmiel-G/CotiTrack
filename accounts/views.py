@@ -13,7 +13,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 
 from . import recovery, throttle
-from .forms import LoginForm, RecoverForm, ResetPasswordForm, SignUpForm
+from .forms import LoginForm, PortraitForm, RecoverForm, ResetPasswordForm, SignUpForm
+from .models import User
 
 
 def remember_device(request):
@@ -52,6 +53,19 @@ def signup(request):
         # Sans e-mail, ce code est le seul moyen de retrouver le compte.
         return _show_code(request, user, target)
     return render(request, "accounts/signup.html", {"form": form})
+
+
+@login_required
+def portrait(request):
+    """Choisir le visage que les autres membres voient, ou garder ses initiales."""
+    form = PortraitForm(request.POST or None, instance=request.user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "C'est enregistré : ton groupe te voit comme ça.")
+        return redirect("dashboard")
+    return render(request, "accounts/portrait.html", {
+        "portraits": User.Portrait.choices, "form": form, "chosen": request.user.portrait,
+    })
 
 
 def _safe(request):

@@ -17,5 +17,6 @@ urlpatterns = [
         name="password_reset_confirm",
     ),
     path("reinitialiser/termine/", views.PasswordResetCompleteView.as_view(), name="password_reset_complete"),
+    path("portrait/", views.portrait, name="portrait"),
     path("deconnexion/", auth_views.LogoutView.as_view(), name="logout"),
 ]

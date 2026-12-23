@@ -1,7 +1,10 @@
 from decimal import Decimal, InvalidOperation
 
 from django import template
+from django.templatetags.static import static
+from django.utils.html import format_html
 
+from tontines.models import Tontine
 from tontines.money import format_money
 
 register = template.Library()
@@ -33,62 +36,106 @@ def _initials(name):
     return (parts[0][0] + parts[1][0]).upper()
 
 
-def _svg(number):
-    """Nombre SVG en texte : jamais localisé (« 170,0 » casserait le dessin)."""
-    return f"{number:.2f}".rstrip("0").rstrip(".")
+@register.filter
+def initials(user):
+    return _initials(user.display_name)
 
 
-@register.inclusion_tag("tontines/_ring.html")
-def rotation_ring(members, current=None, done=(), size=280, label=""):
-    """Anneau de rotation : un point par membre dans l'ordre de passage.
+# --- Visages et ruche --------------------------------------------------------
 
-    members : liste de noms (ordre de passage) ; current : nom du bénéficiaire
-    du tour en cours (en or) ; done : noms ayant déjà reçu la cagnotte.
-    """
-    import math
+@register.simple_tag
+def face(portrait):
+    """Un des visages dessinés. Décoratif : le nom est toujours écrit à côté."""
+    return format_html(
+        '<span class="hex face"><svg viewBox="0 0 100 116" aria-hidden="true"><use href="{}#{}"/></svg></span>',
+        static("img/portraits.svg"), portrait,
+    )
 
-    if isinstance(members, str):
-        members = members.split()
-    if isinstance(done, str):
-        done = done.split()
-    names = [str(m) for m in members]
-    count = len(names)
-    center = size / 2
-    radius = size / 2 - 34
-    dot = 21 if count <= 8 else 17 if count <= 14 else 13
-    done = {str(d) for d in done}
-    seats = []
-    for index, name in enumerate(names):
-        angle = -math.pi / 2 + 2 * math.pi * index / max(count, 1)
-        state = "current" if name == str(current) else "done" if name in done else "upcoming"
-        seats.append({
-            "x": _svg(center + radius * math.cos(angle)),
-            "y": _svg(center + radius * math.sin(angle)),
-            "initials": _initials(name),
-            "name": name,
-            "position": index + 1,
-            "state": state,
-        })
-    return {
-        "seats": seats,
-        "size": _svg(size),
-        "center": _svg(center),
-        "radius": _svg(radius),
-        "dot": _svg(dot),
-        "count": count,
-        "current": current,
-        "label": label,
-        "show_initials": count <= 14,
+
+@register.simple_tag
+def initials_face(user):
+    return format_html(
+        '<span class="hex face face-{}" aria-hidden="true">{}</span>',
+        (user.pk or 0) % 4, _initials(user.display_name),
+    )
+
+
+@register.simple_tag
+def user_face(user):
+    """Le visage choisi par la personne, sinon ses initiales."""
+    return face(user.portrait) if user.portrait else initials_face(user)
+
+
+@register.simple_tag
+def group_types():
+    """Types de groupe avec deux visages pour les illustrer."""
+    faces = {
+        "AMIS": ("tresses", "afro"), "MARCHE": ("foulard", "carre"),
+        "FAMILLE": ("voile", "kufi"), "TRAVAIL": ("lunettes", "barbe"),
     }
+    return [
+        {"value": value, "label": label, "faces": faces[value]}
+        for value, label in Tontine.GroupType.choices
+    ]
 
 
-@register.filter
-def names(participations):
-    """Participations → noms d'utilisateur, dans l'ordre reçu."""
-    return [p.user.username for p in participations]
+HIVE_LABELS = {
+    "paid": "payé", "pending": "à confirmer", "partial": "incomplet",
+    "unpaid": "pas encore", "late": "en retard", "none": "",
+}
+# Cellules autour du centre : (décalage en largeur, rangée), dans le sens de lecture.
+_NW, _NE, _W, _E, _SW, _SE = (0.5, 0), (1.5, 0), (0, 1), (2, 1), (0.5, 2), (1.5, 2)
+_FLOWER = {
+    # Un ou deux membres : une seule rangée, le centre est entre eux.
+    1: [(2, 0)], 2: [(0, 0), (2, 0)], 3: [_NW, _E, _SW], 4: [_NW, _NE, _SW, _SE],
+    5: [_NW, _NE, _E, _SW, _SE], 6: [_NW, _NE, _W, _E, _SW, _SE],
+}
+HIVE_MAX = 23
 
 
-@register.filter
-def beneficiaries(rounds, status="CLOTURE"):
-    """Bénéficiaires des tours ayant le statut donné (par défaut : clôturés)."""
-    return [r.beneficiary.user.username for r in rounds if r.status == status]
+def _rows(count):
+    """Grands groupes : rangées de 5 puis 4 cellules, en quinconce."""
+    places, row = [], 0
+    while len(places) < count:
+        width, shift = (5, 0) if row % 2 == 0 else (4, 0.5)
+        places += [(shift + col, row) for col in range(width)]
+        row += 1
+    return places[:count]
+
+
+@register.inclusion_tag("tontines/_hive.html")
+def hive(participations, status=None, beneficiary=None, currency=""):
+    """La ruche : une cellule par membre, bordée selon l'état de sa cotisation."""
+    participations = list(participations)
+    states = {}
+    if status:
+        for row in status["rows"]:
+            state = row["state"]
+            if status["is_late"] and state in ("unpaid", "partial"):
+                state = "late"
+            states[row["participation"].pk] = state
+    count = len(participations)
+    flower = count <= 6
+    shown = participations if count <= HIVE_MAX + 1 else participations[:HIVE_MAX]
+    extra = count - len(shown)
+    places = _FLOWER.get(count, []) if flower else _rows(len(shown) + bool(extra))
+    cells = [
+        {
+            "user": p.user, "state": states.get(p.pk, "none"),
+            "label": HIVE_LABELS[states.get(p.pk, "none")],
+            "receives": beneficiary is not None and p.pk == beneficiary.pk,
+            # En texte : un nombre serait écrit « 0,5 » en français et casserait le style.
+            "x": str(x), "y": str(y),
+        }
+        for p, (x, y) in zip(shown, places)
+    ]
+    last = places[-1] if places else (0, 0)
+    return {
+        "cells": cells, "count": count, "flower": flower, "extra": extra,
+        "extra_x": str(last[0]), "extra_y": str(last[1]),
+        "rows": (3 if count > 2 else 1) if flower else last[1] + 1,
+        "center_row": 1 if count > 2 else 0,
+        "status": status, "beneficiary": beneficiary, "currency": currency,
+        "present": [s for s in ("paid", "pending", "partial", "unpaid", "late") if s in states.values()],
+        "labels": HIVE_LABELS,
+    }

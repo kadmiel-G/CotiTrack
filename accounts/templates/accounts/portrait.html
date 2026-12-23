@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load coti %}
+{% block title %}Ton visage{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <a class="back" href="{% url 'dashboard' %}">Retour à l'accueil</a>
+        <h1>Choisis ton visage</h1>
+        <p>Les membres de tes tontines le voient à côté de ton nom.</p>
+    </div>
+</div>
+<form method="post" class="form-narrow">
+    {% csrf_token %}
+    {% if form.errors %}<div class="error-box" role="alert">Choisis un des visages proposés.</div>{% endif %}
+    <fieldset class="faces">
+        <legend class="sr-only">Ton visage</legend>
+        {% for value, label in portraits %}
+        <label class="face-option"><input type="radio" name="portrait" value="{{ value }}" {% if chosen == value %}checked{% endif %}>{% face value %}<span>{{ label }}</span></label>
+        {% endfor %}
+        <label class="face-option"><input type="radio" name="portrait" value="" {% if not chosen %}checked{% endif %}>{% initials_face user %}<span>Mes initiales</span></label>
+    </fieldset>
+    <button class="btn btn-block" type="submit">Enregistrer</button>
+</form>
+{% endblock %}

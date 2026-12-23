@@ -1,0 +1,90 @@
+"""Ce que l'accueil met en avant : ma prochaine cagnotte et mon prochain paiement.
+
+Lecture seule. Complète services.dashboard_data, qui reste la source des listes.
+"""
+
+from decimal import Decimal
+
+from django.db.models import Sum
+from django.utils import timezone
+
+from . import services
+from .business import business_tontines
+from .models import Contribution, Participation, Round, Tontine
+
+CARDS = 6
+FACES = 3
+
+
+def _next_payout(user, today):
+    """Le prochain tour où c'est moi qui reçois la cagnotte."""
+    round_obj = (
+        Round.objects.filter(
+            beneficiary__user=user,
+            beneficiary__status=Participation.Status.ACTIVE,
+            status=Round.Status.OPEN,
+            tontine__status=Tontine.Status.ACTIVE,
+            due_date__gte=today,
+        )
+        .select_related("tontine", "beneficiary")
+        .order_by("due_date", "pk")
+        .first()
+    )
+    if round_obj:
+        members = round_obj.members().count()
+        round_obj.pot = (round_obj.tontine.contribution_amount or Decimal("0")) * members
+        round_obj.days_left = (round_obj.due_date - today).days
+    return round_obj
+
+
+def _next_payment(user, today):
+    """Le prochain tour à venir que je n'ai pas fini de payer (rien en attente)."""
+    best = None
+    participations = Participation.objects.filter(
+        user=user, status=Participation.Status.ACTIVE, tontine__status=Tontine.Status.ACTIVE
+    ).select_related("tontine")
+    for participation in participations:
+        due = participation.tontine.contribution_amount or Decimal("0")
+        rounds = participation.tontine.rounds.filter(
+            status=Round.Status.OPEN, due_date__gt=today, number__gte=participation.first_round or 1
+        ).select_related("tontine", "beneficiary__user").order_by("due_date", "number")
+        for round_obj in rounds:
+            if best and round_obj.due_date >= best.due_date:
+                break
+            mine = round_obj.contributions.filter(participation=participation)
+            if mine.filter(status=Contribution.Status.PENDING).exists():
+                continue
+            paid = mine.filter(status=Contribution.Status.CONFIRMED).aggregate(
+                total=Sum("amount")
+            )["total"] or Decimal("0")
+            if paid < due:
+                round_obj.my_remaining = due - paid
+                best = round_obj
+                break
+    return best
+
+
+def home_data(user):
+    today = timezone.localdate()
+    data = services.dashboard_data(user)
+    urgent = data["my_late"] + data["my_today"]
+    data["to_pay"] = urgent[0] if urgent else _next_payment(user, today)
+    data["to_pay_late"] = bool(data["my_late"])
+    data["to_pay_today"] = bool(data["my_today"]) and not data["my_late"]
+    data["also_to_pay"] = urgent[1:]
+    data["next_payout"] = _next_payout(user, today)
+
+    cards = []
+    for tontine in data["tontines"][:CARDS]:
+        current = services.current_round(tontine)
+        status = services.round_status(current) if current else None
+        members = status["members"] if status else list(
+            tontine.active_participations().select_related("user")[:FACES]
+        )
+        cards.append({
+            "tontine": tontine, "round": current, "status": status,
+            "faces": [p.user for p in members[:FACES]],
+        })
+    data["cards"] = cards
+    data["has_business"] = business_tontines(user).exists()
+    return data

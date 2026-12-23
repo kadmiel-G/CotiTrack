@@ -1,16 +1,24 @@
 {% extends "base.html" %}
+{% load coti %}
 {% block title %}{% if tontine %}Modifier la tontine{% else %}Nouvelle tontine{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head">
     <div>
         <h1>{% if tontine %}Modifier « {{ tontine.name }} »{% else %}Nouvelle tontine{% endif %}</h1>
-        <p>{% if tontine and not tontine.is_draft %}La tontine est lancée : seuls le nom et la description restent modifiables.{% else %}Tu pourras inviter les membres et fixer l'ordre de passage juste après.{% endif %}</p>
+        <p>{% if tontine and not tontine.is_draft %}La tontine est lancée : seuls le type de groupe, le nom et la description restent modifiables.{% else %}Tu pourras inviter les membres et fixer l'ordre de passage juste après.{% endif %}</p>
     </div>
 </div>
 <section class="card form-narrow">
     <form method="post" novalidate>
         {% csrf_token %}
         {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}{% if limit_reached %} <a href="{% url 'plans' %}">Voir les formules</a>{% endif %}</div>{% endif %}
+        <fieldset class="faces faces-pairs">
+            <legend>Avec qui tu cotises ? <span class="optional">(facultatif)</span></legend>
+            {% group_types as types %}
+            {% for type in types %}
+            <label class="face-option"><input type="radio" name="group_type" value="{{ type.value }}" {% if form.group_type.value == type.value %}checked{% endif %}><span class="faces-stack">{% for portrait in type.faces %}{% face portrait %}{% endfor %}</span><span>{{ type.label }}</span></label>
+            {% endfor %}
+        </fieldset>
         {% include "tontines/_field.html" with field=form.name %}
         {% include "tontines/_field.html" with field=form.description %}
         <div class="form-row">
