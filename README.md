@@ -36,8 +36,8 @@ toute modification d'un côté doit être reportée de l'autre.
    et un tour est généré par membre, avec son échéance et son bénéficiaire.
 5. **Cotiser** : un membre **déclare** son paiement (en attente) ; un collecteur le
    **confirme** ou le **rejette avec un motif**. Une cotisation saisie par un collecteur
-   pour un autre membre est confirmée directement. Un collecteur ne confirme jamais
-   sa propre cotisation (sauf l'organisateur). Un tour peut se payer en plusieurs
+   pour un autre membre est confirmée directement. Personne ne confirme son propre
+   paiement, sauf l'organisateur quand il est le seul collecteur. Un tour peut se payer en plusieurs
    versements, sans dépasser le montant dû.
    **Corriger** tant que le tour est ouvert : le membre annule sa déclaration en
    attente ; l'organisateur annule un versement confirmé, avec un motif.

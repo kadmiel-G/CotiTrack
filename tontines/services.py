@@ -9,6 +9,7 @@ entrée au journal d'audit. Les vues ne font qu'appeler ces fonctions.
 import re
 from decimal import Decimal
 
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Q, Subquery, Sum
@@ -68,6 +69,26 @@ def can_collect(tontine, user):
         return True
     participation = get_participation(tontine, user)
     return participation is not None and participation.role == Participation.Role.COLLECTOR
+
+
+def other_collectors(user):
+    """Les collecteurs, autres que cette personne, qui peuvent se connecter et confirmer."""
+    return Participation.objects.filter(
+        role=Participation.Role.COLLECTOR, status=Participation.Status.ACTIVE
+    ).exclude(user=user).exclude(user__password__startswith=UNUSABLE_PASSWORD_PREFIX)
+
+
+def can_review(contribution, user):
+    """Confirmer ou rejeter ce versement. Jamais le sien, sauf l'organisateur quand
+    aucun autre collecteur ne peut le faire : sinon le tour resterait bloqué."""
+    tontine = contribution.round.tontine
+    if not can_collect(tontine, user):
+        return False
+    return contribution.participation.user_id != user.id or can_review_own(tontine, user)
+
+
+def can_review_own(tontine, user):
+    return is_organizer(tontine, user) and not other_collectors(user).filter(tontine=tontine).exists()
 
 
 def visible_tontines(user):
@@ -487,10 +508,8 @@ def record_contribution(round_obj, actor, participation, *, amount=None, method,
         reference=reference,
         recorded_by=actor,
     )
-    # Un collecteur ne valide pas sa propre cotisation (sauf l'organisateur).
-    confirm_now = collector and (
-        participation.user_id != actor.id or can_manage(tontine, actor)
-    )
+    # Son propre paiement reste toujours en attente, même pour l'organisateur.
+    confirm_now = collector and participation.user_id != actor.id
     if confirm_now:
         contribution.status = Contribution.Status.CONFIRMED
         contribution.reviewed_by = actor
@@ -524,8 +543,8 @@ def review_contribution(contribution, actor, *, approve, reason=""):
     _require(can_collect(tontine, actor))
     if contribution.status != Contribution.Status.PENDING:
         raise ValidationError("Cette cotisation a déjà été traitée.")
-    if contribution.participation.user_id == actor.id and not can_manage(tontine, actor):
-        raise ValidationError("Un collecteur ne confirme pas sa propre cotisation.")
+    if not can_review(contribution, actor):
+        raise ValidationError("On ne confirme pas son propre paiement : un autre collecteur doit le faire.")
     if not approve and not reason.strip():
         raise ValidationError("Indique le motif du rejet.")
 
@@ -550,11 +569,11 @@ def review_contribution(contribution, actor, *, approve, reason=""):
 
 @transaction.atomic
 def confirm_contributions(actor, ids):
-    """Confirme d'un coup les versements choisis. Ceux déjà traités entre-temps, et
-    les siens, sont laissés de côté. Renvoie le nombre confirmé."""
+    """Confirme d'un coup les versements choisis. Ceux déjà traités entre-temps, ou
+    qu'on n'a pas le droit de confirmer soi-même, sont laissés de côté. Renvoie le nombre confirmé."""
     done = 0
     pending = Contribution.objects.filter(pk__in=ids, status=Contribution.Status.PENDING)
-    for contribution in pending.exclude(participation__user=actor).order_by("pk"):
+    for contribution in pending.order_by("pk"):
         try:
             review_contribution(contribution, actor, approve=True)
         except ValidationError:
@@ -797,12 +816,18 @@ def dashboard_data(user):
     )
 
     collect_tontine_ids = [t.id for t in tontines if can_collect(t, user)]
+    with_other_collector = other_collectors(user).filter(tontine__in=collect_tontine_ids).values("tontine")
+    # Mon propre paiement n'y figure que si personne d'autre ne peut le confirmer.
+    organized_alone = [
+        pk for pk in Tontine.objects.filter(pk__in=collect_tontine_ids, created_by=user)
+        .exclude(pk__in=with_other_collector).values_list("pk", flat=True)
+    ]
     to_review = (
         Contribution.objects.filter(
             status=Contribution.Status.PENDING,
             round__tontine_id__in=collect_tontine_ids,
         )
-        .exclude(participation__user=user)
+        .filter(~Q(participation__user=user) | Q(round__tontine__in=organized_alone))
         .select_related("round__tontine", "participation__user")
         .order_by("recorded_at")
     )

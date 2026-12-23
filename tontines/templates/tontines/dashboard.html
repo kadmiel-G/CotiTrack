@@ -37,7 +37,7 @@
         <p class="pay-amount num">{{ to_pay.my_remaining|money:to_pay.tontine.currency }}</p>
         <p>{{ to_pay.tontine.name }}, tour {{ to_pay.number }}<br>la cagnotte va à {% if to_pay.beneficiary.user_id == user.pk %}toi{% else %}{{ to_pay.beneficiary.user.display_name }}{% endif %}</p>
     </div>
-    <a class="btn btn-gold" href="{% url 'round_detail' to_pay.pk %}">J'ai payé</a>
+    <a class="btn btn-gold" href="{% url 'round_detail' to_pay.pk %}#declarer">J'ai payé</a>
 </section>
 {% endif %}
 </div>
@@ -57,7 +57,7 @@
         <li>
             {% user_face c.participation.user %}
             <div class="grow">
-                <strong>{{ c.participation.user.display_name }}</strong> dit avoir payé <strong class="num">{{ c.amount|money:c.round.tontine.currency }}</strong>{% if c.amount != c.round.tontine.contribution_amount %} <span class="badge badge-warning">sur {{ c.round.tontine.contribution_amount|money:c.round.tontine.currency }}</span>{% endif %}
+                {% if c.participation.user_id == user.pk %}<strong>Ton paiement</strong> :{% else %}<strong>{{ c.participation.user.display_name }}</strong> dit avoir payé{% endif %} <strong class="num">{{ c.amount|money:c.round.tontine.currency }}</strong>{% if c.amount != c.round.tontine.contribution_amount %} <span class="badge badge-warning">sur {{ c.round.tontine.contribution_amount|money:c.round.tontine.currency }}</span>{% endif %}
                 <div class="meta">{{ c.round.tontine.name }}, tour {{ c.round.number }}. {{ c.get_method_display }} le {{ c.paid_on|date:"j M" }}{% if c.reference %}, réf. {{ c.reference }}{% endif %}</div>
             </div>
             <div class="actions">
@@ -81,7 +81,7 @@
                 <strong>{{ round.tontine.name }}</strong>, tour {{ round.number }}
                 <div class="meta">Reste {{ round.my_remaining|money:round.tontine.currency }}. Échéance le {{ round.due_date|date:"j F Y" }}. La cagnotte va à {{ round.beneficiary.user.display_name }}.</div>
             </div>
-            <a class="btn btn-sm" href="{% url 'round_detail' round.pk %}">Déclarer mon paiement</a>
+            <a class="btn btn-sm" href="{% url 'round_detail' round.pk %}#declarer">J'ai payé</a>
         </li>
         {% endfor %}
     </ul>
@@ -106,7 +106,7 @@
                 <strong>{{ c.round.tontine.name }}</strong>, tour {{ c.round.number }}, <span class="num">{{ c.amount|money:c.round.tontine.currency }}</span>
                 <div class="meta">Motif : {{ c.rejection_reason }}</div>
             </div>
-            <a class="btn btn-sm" href="{% url 'round_detail' c.round_id %}">Déclarer à nouveau</a>
+            <a class="btn btn-sm" href="{% url 'round_detail' c.round_id %}#declarer">Déclarer à nouveau</a>
         </li>
         {% endfor %}
     </ul>

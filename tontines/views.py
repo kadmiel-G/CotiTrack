@@ -19,6 +19,7 @@ from .forms import AddGuestForm, AddMemberForm, ContributionForm, GoalForm, Join
 from .business import business_data
 from .home import home_data, tontine_cards
 from .models import Contribution, Participation, Round, Tontine
+from .money import format_money
 
 
 def safe_next(request):
@@ -398,36 +399,36 @@ def order_shuffle(request, pk):
 # Tours et cotisations
 # ---------------------------------------------------------------------------
 
-def _contribution_form(round_obj, user, data=None, status=None):
-    """Formulaire de versement. À l'affichage (status fourni), on ne propose que
-    les membres qui doivent encore quelque chose et n'attendent pas de confirmation."""
+def _payable(status):
+    """Ce que chaque membre doit encore, hors versement en attente."""
+    return {
+        row["participation"].pk: row["remaining"]
+        for row in status["rows"] if row["state"] in ("unpaid", "partial")
+    }
+
+
+def _own_form(round_obj, user, data=None, status=None):
+    """« J'ai payé » : chacun déclare son propre versement et en saisit le montant."""
+    mine = services.get_participation(round_obj.tontine, user)
+    if mine is None or (status is not None and mine.pk not in _payable(status)):
+        return None
+    return ContributionForm(data, participations=[mine], fixed_participation=mine, auto_id="mon_%s")
+
+
+def _collect_form(round_obj, user, data=None, status=None):
+    """Un collecteur saisit le versement qu'un autre membre vient de lui remettre.
+    À l'affichage (status fourni), on ne propose que ceux qui doivent encore quelque chose."""
     tontine = round_obj.tontine
-    collector = services.can_collect(tontine, user)
-    mine = services.get_participation(tontine, user)
-    if not collector and not mine:
+    if not services.can_collect(tontine, user):
         return None
-    payable = None
-    if status is not None:
-        payable = {
-            row["participation"].pk: row["remaining"]
-            for row in status["rows"] if row["state"] in ("unpaid", "partial")
-        }
-    if collector:
-        participations = [
-            p for p in round_obj.members().select_related("user")
-            if payable is None or p.pk in payable
-        ]
-        if not participations:
-            return None
-        return ContributionForm(
-            data, participations=participations, default_amount=tontine.contribution_amount, user=user
-        )
-    if payable is not None and mine.pk not in payable:
+    payable = _payable(status) if status is not None else None
+    participations = [
+        p for p in round_obj.members().select_related("user")
+        if p.user_id != user.pk and (payable is None or p.pk in payable)
+    ]
+    if not participations:
         return None
-    return ContributionForm(
-        data, participations=[mine], fixed_participation=mine,
-        default_amount=payable[mine.pk] if payable is not None else tontine.contribution_amount,
-    )
+    return ContributionForm(data, participations=participations, default_amount=tontine.contribution_amount)
 
 
 @login_required
@@ -435,21 +436,26 @@ def round_detail(request, pk):
     return _round_page(request, get_visible_round(request.user, pk))
 
 
-def _round_page(request, round_obj, form=None):
-    """La page d'un tour. `form` : une saisie refusée, à montrer telle quelle avec ses erreurs."""
+def _round_page(request, round_obj, own_form=None, collect_form=None):
+    """La page d'un tour. Un formulaire reçu est une saisie refusée, à montrer avec ses erreurs."""
     pk = round_obj.pk
     tontine = round_obj.tontine
     status = services.round_status(round_obj)
     can_record = tontine.status == Tontine.Status.ACTIVE and round_obj.is_open
     # Ce qui attend une réponse d'abord ; le tri garde l'ordre de passage ensuite.
     rows = sorted(status["rows"], key=lambda row: row["state"] != "pending")
+    can_review_own = services.can_review_own(tontine, request.user)
+    can_collect = services.can_collect(tontine, request.user)
+    for row in rows:
+        own = row["participation"].user_id == request.user.pk
+        row["can_review"] = can_review_own if own else can_collect
     context = {
         "round": round_obj,
         "tontine": tontine,
         "status": status,
         "rows": rows,
         "to_confirm": [
-            c for row in rows if row["participation"].user_id != request.user.pk
+            c for row in rows if row["can_review"]
             for c in row["contributions"] if c.status == Contribution.Status.PENDING
         ] if can_record else [],
         "can_manage": services.can_manage(tontine, request.user),
@@ -461,7 +467,8 @@ def _round_page(request, round_obj, form=None):
             status=Round.Status.OPEN, number__lt=round_obj.number
         ).first(),
         "can_collect": services.can_collect(tontine, request.user),
-        "form": (form or _contribution_form(round_obj, request.user, status=status)) if can_record else None,
+        "own_form": (own_form or _own_form(round_obj, request.user, status=status)) if can_record else None,
+        "form": (collect_form or _collect_form(round_obj, request.user, status=status)) if can_record else None,
         "reject_form": RejectForm(),
         "reminders": reminders.for_round(
             round_obj, status, request.user, request.build_absolute_uri(reverse("round_detail", args=[pk]))
@@ -480,11 +487,17 @@ def _round_page(request, round_obj, form=None):
 @handle_validation
 def contribution_add(request, pk):
     round_obj = get_visible_round(request.user, pk)
-    form = _contribution_form(round_obj, request.user, request.POST)
+    mine = services.get_participation(round_obj.tontine, request.user)
+    own = mine is not None and (
+        request.POST.get("participation") == str(mine.pk)
+        or not services.can_collect(round_obj.tontine, request.user)
+    )
+    form = (_own_form if own else _collect_form)(round_obj, request.user, request.POST)
     if form is None:
         raise PermissionDenied
+    refused = {"own_form" if own else "collect_form": form}
     if not form.is_valid():
-        return _round_page(request, round_obj, form)
+        return _round_page(request, round_obj, **refused)
     participation = get_object_or_404(
         Participation, pk=form.cleaned_data["participation"], tontine=round_obj.tontine
     )
@@ -503,11 +516,15 @@ def contribution_add(request, pk):
         if not hasattr(exc, "error_dict"):
             raise
         form.add_error(None, exc)
-        return _round_page(request, round_obj, form)
+        return _round_page(request, round_obj, **refused)
     if contribution.status == Contribution.Status.CONFIRMED:
         messages.success(request, "Cotisation enregistrée et confirmée.")
     else:
-        messages.success(request, "Cotisation déclarée : un collecteur doit la confirmer.")
+        amount = format_money(contribution.amount, round_obj.tontine.currency)
+        if services.can_review_own(round_obj.tontine, request.user):
+            messages.success(request, f"{amount} déclarés, en attente. Tu es le seul collecteur : confirme ton paiement plus bas.")
+        else:
+            messages.success(request, f"{amount} déclarés. Ton paiement est en attente : un collecteur doit le confirmer.")
     # Sans ancre, le navigateur garderait celle du formulaire et cacherait le message.
     return redirect(f"{reverse('round_detail', args=[round_obj.pk])}#top")
 

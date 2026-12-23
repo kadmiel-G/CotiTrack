@@ -23,7 +23,7 @@
 {% if status %}
     <ul class="hive-legend" aria-hidden="true">
         {% if "paid" in present %}<li><i class="cell-paid"></i>Payé</li>{% endif %}
-        {% if "pending" in present %}<li><i class="cell-pending"></i>À confirmer</li>{% endif %}
+        {% if "pending" in present %}<li><i class="cell-pending"></i>En attente</li>{% endif %}
         {% if "partial" in present %}<li><i class="cell-partial"></i>Incomplet</li>{% endif %}
         {% if "unpaid" in present %}<li><i class="cell-unpaid"></i>Pas encore</li>{% endif %}
         {% if "late" in present %}<li><i class="cell-late"></i>En retard</li>{% endif %}

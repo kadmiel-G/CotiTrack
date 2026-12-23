@@ -17,7 +17,9 @@ import {
   ContributionStatus,
   isPlatformAdmin,
   isLive,
+  isOrganizer,
   isPlatformAuditor,
+  ParticipationRole,
   ParticipationStatus,
   paymentState,
   RoundStatus,
@@ -464,10 +466,8 @@ export class TontinesService {
         );
       }
 
-      // Un collecteur ne valide pas sa propre cotisation (sauf l'organisateur).
-      const confirmNow =
-        collector &&
-        (participation.user_id !== user.id || canManage(access, user));
+      // Son propre paiement reste toujours en attente, même pour l'organisateur.
+      const confirmNow = collector && participation.user_id !== user.id;
       const now = new Date();
 
       let created;
@@ -521,6 +521,25 @@ export class TontinesService {
     });
   }
 
+  /** Sinon le paiement de l'organisateur ne pourrait jamais être confirmé (voir can_review côté Django). */
+  private async hasNoOtherCollector(
+    tx: Prisma.TransactionClient,
+    tontineId: bigint,
+    userId: bigint,
+  ): Promise<boolean> {
+    const others = await tx.tontines_participation.count({
+      where: {
+        tontine_id: tontineId,
+        user_id: { not: userId },
+        role: ParticipationRole.COLLECTOR,
+        status: ParticipationStatus.ACTIVE,
+        // « ! » : membre sans compte, qui ne peut pas se connecter.
+        accounts_user: { password: { not: { startsWith: '!' } } },
+      },
+    });
+    return others === 0;
+  }
+
   async reviewContribution(
     contributionId: bigint,
     user: AuthUser,
@@ -555,10 +574,13 @@ export class TontinesService {
       });
       if (
         contribution.tontines_participation.user_id === user.id &&
-        !canManage(access, user)
+        !(
+          isOrganizer(access, user) &&
+          (await this.hasNoOtherCollector(tx, tontine.id, user.id))
+        )
       ) {
         throw new BadRequestException(
-          'Un collecteur ne confirme pas sa propre cotisation.',
+          'On ne confirme pas son propre paiement : un autre collecteur doit le faire.',
         );
       }
       // Mise à jour conditionnelle : protège contre deux validations simultanées.

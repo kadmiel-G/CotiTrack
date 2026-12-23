@@ -117,7 +117,7 @@ def group_types():
 
 
 HIVE_LABELS = {
-    "paid": "payé", "pending": "à confirmer", "partial": "incomplet",
+    "paid": "payé", "pending": "en attente", "partial": "incomplet",
     "unpaid": "pas encore", "late": "en retard", "none": "",
 }
 # Cellules autour du centre : (décalage en largeur, rangée), dans le sens de lecture.

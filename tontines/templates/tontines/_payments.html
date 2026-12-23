@@ -9,7 +9,7 @@
     {% if round.status == "OUVERT" and tontine.status == "ACTIVE" %}
     <div class="actions">
         {% if c.status == "EN_ATTENTE" %}
-            {% if can_collect %}
+            {% if row.can_review %}
             <form class="inline" method="post" action="{% url 'contribution_confirm' c.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{% url 'round_detail' round.pk %}#qui-a-paye"><button class="btn btn-success btn-sm">Confirmer {{ c.amount|money:tontine.currency }}</button></form>
             <details>
                 <summary class="small">Rejeter</summary>

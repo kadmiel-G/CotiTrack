@@ -46,6 +46,16 @@ class Fixture(TestCase):
         self.assertEqual(self.tontine.status, Tontine.Status.ACTIVE)
         return self.tontine.rounds.get(number=1)
 
+    def pay_confirmed(self, round_obj, user, amount=None):
+        """Un versement reçu : le sien passe d'abord par « en attente »."""
+        c = services.record_contribution(
+            round_obj, self.org, self.part(user), amount=amount,
+            method="ESPECES", paid_on=timezone.localdate(),
+        )
+        if c.status == Contribution.Status.PENDING:
+            c = services.review_contribution(c, self.org, approve=True)
+        return c
+
     def part(self, user):
         return self.tontine.participations.get(user=user)
 
@@ -202,7 +212,7 @@ class ContributionTests(Fixture):
     def test_round_status_and_close(self):
         r1 = self.launch()
         today = timezone.localdate()
-        services.record_contribution(r1, self.org, self.part(self.org), method="ESPECES", paid_on=today)
+        self.pay_confirmed(r1, self.org)
         services.record_contribution(r1, self.org, self.part(self.bob), method="ESPECES", paid_on=today)
         status = services.round_status(r1)
         self.assertEqual(status["collected"], Decimal("20000"))
@@ -618,17 +628,17 @@ class PaymentFlowTests(Fixture):
         page = self.declare(self.bob, amount="99999999")
         self.assertContains(page, "Il reste")
         self.assertContains(page, 'value="TX-42"')
-        self.assertEqual(page.context["form"]["method"].value(), "MOBILE_MONEY")
+        self.assertEqual(page.context["own_form"]["method"].value(), "MOBILE_MONEY")
         self.assertFalse(Contribution.objects.exists())
         self.assertContains(self.declare(self.bob, amount=""), 'value="TX-42"')
 
     def test_button_follows_what_the_member_has_paid(self):
         page = reverse("tontine_detail", args=[self.tontine.pk])
         self.client.force_login(self.bob)
-        self.assertContains(self.client.get(page), "Déclarer mon paiement")
+        self.assertContains(self.client.get(page), "J'ai payé")
         self.declare(self.bob, amount=str(int(self.tontine.contribution_amount)))
-        self.assertContains(self.client.get(page), "attend une confirmation")
-        self.assertNotContains(self.client.get(page), "Déclarer mon paiement")
+        self.assertContains(self.client.get(page), "Ton paiement est en attente")
+        self.assertNotContains(self.client.get(page), "J'ai payé")
         services.confirm_contributions(self.org, Contribution.objects.values_list("pk", flat=True))
         self.assertContains(self.client.get(page), "Tu as payé ce tour")
 
@@ -654,6 +664,66 @@ class PaymentFlowTests(Fixture):
         self.declare(self.bob, amount=str(int(self.tontine.contribution_amount)))
         own = Contribution.objects.get()
         self.assertEqual(services.confirm_contributions(self.bob, [own.pk]), 0)
+
+
+class OwnPaymentTests(Fixture):
+    """« J'ai payé » : on saisit le montant, puis c'est en attente jusqu'à la confirmation."""
+
+    def setUp(self):
+        super().setUp()
+        self.round = self.launch()
+        self.page = reverse("round_detail", args=[self.round.pk])
+
+    def pay(self, user, amount="10000", member=None):
+        self.client.force_login(user)
+        return self.client.post(reverse("contribution_add", args=[self.round.pk]), {
+            "participation": self.part(member or user).pk, "amount": amount, "method": "ESPECES",
+            "paid_on": timezone.localdate().isoformat(),
+        }, follow=True)
+
+    def state(self, user):
+        return next(r["state"] for r in services.round_status(self.round)["rows"] if r["participation"].user == user)
+
+    def test_amount_is_typed_by_the_member(self):
+        self.client.force_login(self.bob)
+        form = self.client.get(self.page).context["own_form"]
+        self.assertIsNone(form["amount"].value())
+        self.assertContains(self.pay(self.bob, amount=""), "Écris le montant que tu as versé.")
+        self.assertFalse(Contribution.objects.exists())
+        self.assertContains(self.pay(self.bob, amount="4000"), "4\u202f000 FCFA déclarés")
+        self.assertEqual((self.state(self.bob), Contribution.objects.get().amount), ("pending", Decimal("4000")))
+
+    def test_organizer_waits_for_the_other_collector(self):
+        services.set_member_role(self.tontine, self.org, self.part(self.bob), Participation.Role.COLLECTOR)
+        self.assertContains(self.pay(self.org), "un collecteur doit le confirmer")
+        own = Contribution.objects.get()
+        self.assertEqual(own.status, Contribution.Status.PENDING)
+        self.assertNotContains(self.client.get(self.page), reverse("contribution_confirm", args=[own.pk]))
+        self.assertEqual(services.dashboard_data(self.org)["to_review_count"], 0)
+        self.assertEqual(services.confirm_contributions(self.org, [own.pk]), 0)
+        with self.assertRaises(ValidationError):
+            services.review_contribution(own, self.org, approve=True)
+        services.review_contribution(own, self.bob, approve=True)
+        self.assertEqual(self.state(self.org), "paid")
+
+    def test_organizer_alone_confirms_in_a_second_step(self):
+        self.assertContains(self.pay(self.org), "Tu es le seul collecteur")
+        own = Contribution.objects.get()
+        self.assertEqual(own.status, Contribution.Status.PENDING)
+        self.assertEqual(services.dashboard_data(self.org)["to_review"], [own])
+        services.review_contribution(own, self.org, approve=True)
+        self.assertEqual(self.state(self.org), "paid")
+
+    def test_collector_records_others_directly_and_not_himself_in_that_form(self):
+        self.client.force_login(self.org)
+        choices = [str(value) for value, _ in self.client.get(self.page).context["form"].fields["participation"].choices]
+        self.assertNotIn(str(self.part(self.org).pk), choices)
+        self.pay(self.org, member=self.bob)
+        self.assertEqual(self.state(self.bob), "paid")
+
+    def test_member_cannot_declare_for_someone_else(self):
+        self.pay(self.bob, member=self.carla)
+        self.assertFalse(Contribution.objects.exists())
 
 
 class SignupFromInvitationTests(Fixture):
@@ -731,10 +801,7 @@ class HomeDataTests(Fixture):
         self.tontine.start_date = timezone.localdate() + timedelta(days=3)
         self.tontine.save()
         round_obj = self.launch()
-        services.record_contribution(
-            round_obj, self.org, self.part(self.org), amount=Decimal("4000"),
-            method="ESPECES", paid_on=timezone.localdate(),
-        )
+        self.pay_confirmed(round_obj, self.org, Decimal("4000"))
         self.assertEqual(home_data(self.org)["to_pay"].my_remaining, Decimal("6000"))
 
     def test_suspended_tontine_asks_for_nothing(self):
@@ -754,10 +821,7 @@ class ReplaceMemberTests(Fixture):
         self.dede = make_user("dede")
 
     def pay(self, user, number, amount=None):
-        return services.record_contribution(
-            self.tontine.rounds.get(number=number), self.org, self.part(user),
-            amount=amount, method="ESPECES", paid_on=timezone.localdate(),
-        )
+        return self.pay_confirmed(self.tontine.rounds.get(number=number), user, amount)
 
     def replace(self, user, **kwargs):
         return services.replace_member(self.tontine, self.org, self.part(user), **(kwargs or {"new_user": self.dede}))
@@ -1027,8 +1091,8 @@ class ScreenTests(Fixture):
         url = reverse("round_detail", args=[r1.pk])
         self.client.force_login(self.bob)
         page = self.client.get(url).content.decode()
-        self.assertEqual(page.count("Déclarer mon paiement</h2>"), 1)
-        self.assertLess(page.index("Déclarer mon paiement</h2>"), page.index("Qui a payé ?"))
+        self.assertEqual(page.count("J'ai payé</h2>"), 1)
+        self.assertLess(page.index("J'ai payé</h2>"), page.index("Qui a payé ?"))
         self.client.force_login(self.org)
         page = self.client.get(url).content.decode()
         self.assertEqual(page.count("Enregistrer une cotisation</h2>"), 1)
