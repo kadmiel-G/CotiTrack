@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% load coti %}
-{% block title %}{% if tontine %}Modifier la tontine{% else %}Nouvelle tontine{% endif %}{% endblock %}
+{% block title %}Modifier la tontine{% endblock %}
 {% block content %}
 <div class="page-head">
     <div>
-        <h1>{% if tontine %}Modifier « {{ tontine.name }} »{% else %}Nouvelle tontine{% endif %}</h1>
-        <p>{% if tontine and not tontine.is_draft %}La tontine est lancée : seuls le type de groupe, le nom et la description restent modifiables.{% else %}Tu pourras inviter les membres et fixer l'ordre de passage juste après.{% endif %}</p>
+        <h1>Modifier « {{ tontine.name }} »</h1>
+        {% if not tontine.is_draft %}<p>La tontine est lancée : seuls le type de groupe, le nom et la description restent modifiables.</p>{% endif %}
     </div>
 </div>
 <section class="card form-narrow">
     <form method="post" novalidate>
         {% csrf_token %}
-        {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}{% if limit_reached %} <a href="{% url 'plans' %}">Voir les formules</a>{% endif %}</div>{% endif %}
+        {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors|join:" " }}</div>{% endif %}
         <fieldset class="faces faces-pairs">
             <legend>Avec qui tu cotises ? <span class="optional">(facultatif)</span></legend>
             {% group_types as types %}
@@ -31,8 +31,8 @@
         </div>
         {% include "tontines/_field.html" with field=form.start_date %}
         <div class="actions">
-            <button class="btn" type="submit">{% if tontine %}Enregistrer{% else %}Créer la tontine{% endif %}</button>
-            <a class="btn btn-secondary" href="{% if tontine %}{% url 'tontine_detail' tontine.pk %}{% else %}{% url 'dashboard' %}{% endif %}">Annuler</a>
+            <button class="btn" type="submit">Enregistrer</button>
+            <a class="btn btn-secondary" href="{% url 'tontine_detail' tontine.pk %}">Annuler</a>
         </div>
     </form>
 </section>
