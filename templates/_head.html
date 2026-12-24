@@ -15,6 +15,7 @@
             root.dataset.theme = ctPrefs.theme === "dark" || (ctPrefs.theme === "auto" && ctDark.matches) ? "dark" : "light";
         }
         ctApply();
+        function ctMoves() { return ctPrefs.motion !== "reduce" && !matchMedia("(prefers-reduced-motion: reduce)").matches; }
         if (ctDark.addEventListener) { ctDark.addEventListener("change", ctApply); }
         /* À l'ouverture, on entre par l'accueil : un raccourci ou un onglet resté sur
            l'abonnement (ou une connexion qui y ramène) ne doit pas y renvoyer. */
@@ -50,3 +51,4 @@
     <link rel="stylesheet" href="{% static 'css/splash.css' %}">
     <script src="{% static 'js/splash.js' %}" defer></script>
     <script src="{% static 'js/coti.js' %}" defer></script>
+    <script src="{% static 'js/motion.js' %}" defer></script>

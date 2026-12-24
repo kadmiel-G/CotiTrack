@@ -93,7 +93,7 @@ def _join_invited(request, user, tontine):
     except ValidationError as exc:
         messages.error(request, f"Ton compte est créé, mais tu n'as pas pu rejoindre « {tontine.name} ». {' '.join(exc.messages)}")
         return reverse("dashboard")
-    messages.success(request, f"Bienvenue dans « {tontine.name} » !")
+    messages.success(request, f"Bienvenue dans « {tontine.name} » !", extra_tags="fx-join")
     return reverse("tontine_detail", args=[tontine.pk])
 
 

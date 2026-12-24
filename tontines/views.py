@@ -143,6 +143,7 @@ def tontine_create(request):
         messages.success(
             request,
             f"Tontine créée. Partage le code {tontine.invite_code} pour inviter les membres.",
+            extra_tags="fx-create",
         )
         return redirect("tontine_detail", pk=tontine.pk)
     limit_message = ""
@@ -232,7 +233,7 @@ def tontine_join(request):
     form = JoinForm(request.POST or request.GET or None)
     if request.method == "POST" and form.is_valid():
         tontine = services.join_by_code(request.user, form.cleaned_data["code"])
-        messages.success(request, f"Bienvenue dans « {tontine.name} » !")
+        messages.success(request, f"Bienvenue dans « {tontine.name} » !", extra_tags="fx-join")
         return redirect("tontine_detail", pk=tontine.pk)
     return render(request, "tontines/join.html", {"form": form, "invited": invited})
 
@@ -259,7 +260,7 @@ def goal_update(request, pk):
 def tontine_activate(request, pk):
     tontine = get_visible_tontine(request.user, pk)
     services.activate_tontine(tontine, request.user)
-    messages.success(request, "La tontine est lancée : les tours ont été générés.")
+    messages.success(request, "La tontine est lancée : les tours ont été générés.", extra_tags="fx-launch")
     return redirect("tontine_detail", pk=pk)
 
 
@@ -546,13 +547,13 @@ def contribution_add(request, pk):
         form.add_error(None, exc)
         return _round_page(request, round_obj, **refused)
     if contribution.status == Contribution.Status.CONFIRMED:
-        messages.success(request, "Cotisation enregistrée et confirmée.")
+        messages.success(request, "Cotisation enregistrée et confirmée.", extra_tags="fx-done")
     else:
         amount = format_money(contribution.amount, round_obj.tontine.currency)
         if services.can_review_own(round_obj.tontine, request.user):
-            messages.success(request, f"{amount} déclarés, en attente. Tu es le seul collecteur : confirme ton paiement plus bas.")
+            messages.success(request, f"{amount} déclarés, en attente. Tu es le seul collecteur : confirme ton paiement plus bas.", extra_tags="fx-sent")
         else:
-            messages.success(request, f"{amount} déclarés. Ton paiement est en attente : un collecteur doit le confirmer.")
+            messages.success(request, f"{amount} déclarés. Ton paiement est en attente : un collecteur doit le confirmer.", extra_tags="fx-sent")
     # Sans ancre, le navigateur garderait celle du formulaire et cacherait le message.
     return redirect(f"{reverse('round_detail', args=[round_obj.pk])}#top")
 
@@ -572,7 +573,7 @@ def _get_contribution(user, pk):
 def contribution_confirm(request, pk):
     contribution = _get_contribution(request.user, pk)
     services.review_contribution(contribution, request.user, approve=True)
-    messages.success(request, "Cotisation confirmée.")
+    messages.success(request, "Cotisation confirmée.", extra_tags="fx-done")
     return safe_next(request) or redirect("round_detail", pk=contribution.round_id)
 
 
@@ -584,7 +585,7 @@ def contributions_confirm(request):
     ids = [int(value) for value in request.POST.getlist("contribution") if value.isdecimal()]
     done = services.confirm_contributions(request.user, ids)
     if done:
-        messages.success(request, f"{done} paiement{'s' if done > 1 else ''} confirmé{'s' if done > 1 else ''}.")
+        messages.success(request, f"{done} paiement{'s' if done > 1 else ''} confirmé{'s' if done > 1 else ''}.", extra_tags="fx-done")
     else:
         messages.info(request, "Ces paiements ont déjà été traités.")
     return safe_next(request) or redirect("dashboard")
@@ -618,7 +619,7 @@ def contribution_cancel(request, pk):
 def round_receive(request, pk):
     round_obj = get_visible_round(request.user, pk)
     services.confirm_receipt(round_obj, request.user)
-    messages.success(request, "Merci ! La réception de la cagnotte est inscrite au journal.")
+    messages.success(request, "Merci ! La réception de la cagnotte est inscrite au journal.", extra_tags="fx-receive")
     return redirect("round_share", pk=pk)
 
 

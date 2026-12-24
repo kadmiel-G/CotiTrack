@@ -56,6 +56,13 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 });
 
+/* Le contenu arrive du côté où l'on va : à droite pour avancer, à gauche pour revenir. */
+function ctSlide(element, forward) {
+    element.classList.remove("slide-next", "slide-prev");
+    void element.offsetWidth;
+    element.classList.add(forward ? "slide-next" : "slide-prev");
+}
+
 /* La ruche : on peut arrêter l'animation (choix gardé sur l'appareil), et elle
    s'arrête seule hors de l'écran pour ménager la batterie. */
 (function () {
@@ -115,8 +122,10 @@ document.addEventListener("DOMContentLoaded", function () {
         var index = tabs.indexOf(event.target.closest("a"));
         if (index < 0) { return; }
         event.preventDefault();
+        var before = panels.findIndex(function (panel) { return !panel.hidden; });
         history.replaceState(null, "", tabs[index].getAttribute("href"));
         show(index);
+        if (index !== before) { ctSlide(panels[index], index > before); }
     });
     window.addEventListener("hashchange", follow);
     /* Après un formulaire, on revient dans le même onglet. */

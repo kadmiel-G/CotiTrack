@@ -40,7 +40,7 @@
         find("[data-crew-count]").textContent = crew;
         find("[data-crew-less]").disabled = crew <= 2;
         find("[data-payout]").hidden = !value;
-        find("[data-payout-amount]").textContent = money(value * crew);
+        if (value * crew !== shown || !value) { count(value * crew); } else { find("[data-payout-amount]").textContent = money(shown); }
 
         var name = form.elements.name.value.trim();
         find("[data-recap]").hidden = !value || !name;
@@ -53,7 +53,25 @@
             ", chacun reçoit " + money(value * crew) + " à son tour, et la tontine dure " + length + ".";
     }
 
+    /* La somme reçue compte jusqu'à sa nouvelle valeur. */
+    var shown = 0, counting = 0;
+    function count(target) {
+        var from = shown, start = 0;
+        cancelAnimationFrame(counting);
+        if (!ctMoves() || !from) { shown = target; find("[data-payout-amount]").textContent = money(target); return; }
+        counting = requestAnimationFrame(function step(now) {
+            start = start || now;
+            var part = Math.min((now - start) / 350, 1);
+            shown = part < 1 ? Math.round(from + (target - from) * (1 - Math.pow(1 - part, 3))) : target;
+            find("[data-payout-amount]").textContent = money(shown);
+            /* Les lecteurs d'écran n'annoncent que la somme finale. */
+            find("[data-payout]").setAttribute("aria-busy", String(part < 1));
+            if (part < 1) { counting = requestAnimationFrame(step); }
+        });
+    }
+
     function show(index, focus) {
+        var forward = index > current;
         current = index;
         steps.forEach(function (step, i) { step.hidden = i !== index; });
         find("[data-wizard-count]").textContent = "Étape " + (index + 1) + " sur " + steps.length;
@@ -63,6 +81,7 @@
         refresh();
         if (focus) {
             window.scrollTo(0, 0);
+            ctSlide(steps[index], forward);
             steps[index].querySelector("h1").focus({ preventScroll: true });
         }
     }

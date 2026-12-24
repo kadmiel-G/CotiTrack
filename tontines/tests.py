@@ -1272,3 +1272,21 @@ class NewScreensTests(TestCase):
         # Un simple membre ne voit ni la relance ni la confirmation.
         self.client.force_login(self.yao)
         self.assertNotContains(self.client.get(url), 'class="action-bar"')
+
+    def test_only_a_successful_action_is_celebrated(self):
+        """Le serveur marque les messages que static/js/motion.js anime."""
+        tontine = self._launch(timezone.localdate() + timedelta(days=5))
+        current = tontine.rounds.get(number=1)
+        self.client.force_login(self.yao)
+        add = reverse("contribution_add", args=[current.pk])
+        data = {"participation": services.get_participation(tontine, self.yao).pk, "amount": "5000",
+                "method": "ESPECES", "paid_on": timezone.localdate().isoformat()}
+        self.assertNotContains(self.client.post(add, {**data, "amount": "0"}), "fx-")
+        # Un paiement déclaré est « en attente », jamais montré comme confirmé.
+        page = self.client.post(add, data, follow=True)
+        self.assertContains(page, "fx-sent")
+        self.assertNotContains(page, "fx-done")
+        self.client.force_login(self.awa)
+        paid = current.contributions.get()
+        page = self.client.post(reverse("contribution_confirm", args=[paid.pk]), follow=True)
+        self.assertContains(page, "fx-done")
