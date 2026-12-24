@@ -1191,3 +1191,84 @@ class NotificationTests(Fixture):
         self.assertEqual(self.texts(self.bob), [])
         self.client.post(reverse("settings"), {"action": "notifications", "notify_reminders": "on"})
         self.assertTrue(any("à payer aujourd'hui" in t for t in self.texts(self.bob)))
+
+
+class NewScreensTests(TestCase):
+    """Accueil, création en trois étapes et onglets d'une tontine."""
+
+    def setUp(self):
+        self.awa = User.objects.create_user("awa", password="x")
+        self.yao = User.objects.create_user("yao", password="x")
+        self.client.force_login(self.awa)
+
+    def _launch(self, start, members=()):
+        tontine = services.create_tontine(
+            self.awa, name="Marché", contribution_amount=Decimal("5000"), start_date=start
+        )
+        for user in (self.yao, *members):
+            services.join_by_code(user, tontine.invite_code)
+        services.activate_tontine(tontine, self.awa)
+        return tontine
+
+    def test_creation_has_three_steps_and_one_form(self):
+        page = self.client.get(reverse("tontine_create"))
+        self.assertContains(page, "data-step>", count=3)
+        self.assertContains(page, "<form class=\"wizard\"", count=1)
+        self.assertContains(page, 'value="MENSUELLE" checked')
+
+    def test_refused_creation_keeps_what_was_typed(self):
+        page = self.client.post(reverse("tontine_create"), {
+            "name": "Couturières", "contribution_amount": "0", "currency": "XOF", "frequency": "HEBDOMADAIRE",
+        })
+        self.assertContains(page, "Le montant doit être supérieur à zéro.")
+        self.assertContains(page, "Couturières")
+        self.assertContains(page, 'value="HEBDOMADAIRE" checked')
+
+    def test_plan_limit_is_said_before_the_steps(self):
+        for n in range(3):
+            services.create_tontine(self.awa, name=f"T{n}", contribution_amount=Decimal("5000"))
+        page = self.client.get(reverse("tontine_create"))
+        self.assertContains(page, "Voir les formules")
+        self.assertNotContains(page, "data-wizard")
+
+    def test_home_says_how_late_and_draws_the_trail(self):
+        today = timezone.localdate()
+        self._launch(today - timedelta(days=3))
+        self.assertContains(self.client.get(reverse("dashboard")), "En retard de 3 jours")
+        self.client.force_login(self.yao)
+        page = self.client.get(reverse("dashboard"))
+        self.assertContains(page, "Les tours jusqu'à ta cagnotte")
+        self.assertContains(page, "Tour 2, le tien,")
+        self.assertContains(page, "0/2")
+
+    def test_trail_keeps_five_rounds_around_mine(self):
+        others = [User.objects.create_user(f"m{n}", password="x") for n in range(7)]
+        tontine = self._launch(timezone.localdate(), others)
+        for user, first in ((self.awa, 1), (others[2], 3), (others[6], 5)):
+            trail = home_data(user)["next_payout"].trail
+            self.assertEqual([r.number for r in trail], list(range(first, first + 5)))
+        self.assertEqual(tontine.rounds.count(), 9)
+
+    def test_one_action_at_a_time_on_the_tontine_page(self):
+        tontine = self._launch(timezone.localdate() + timedelta(days=5))
+        url = reverse("tontine_detail", args=[tontine.pk])
+        current = tontine.rounds.get(number=1)
+        page = self.client.get(url)
+        self.assertContains(page, "J'ai payé")
+        self.assertContains(page, 'class="action-bar"', count=1)
+
+        def pay(user):
+            return services.record_contribution(
+                current, user, services.get_participation(tontine, user),
+                method="ESPECES", paid_on=timezone.localdate(),
+            )
+
+        services.confirm_contributions(self.awa, [pay(self.awa).pk])
+        page = self.client.get(url)
+        self.assertContains(page, "Relancer sur WhatsApp")
+        self.assertContains(page, 'class="action-bar"', count=1)
+        pay(self.yao)
+        self.assertContains(self.client.get(url), "Confirmer 1 paiement")
+        # Un simple membre ne voit ni la relance ni la confirmation.
+        self.client.force_login(self.yao)
+        self.assertNotContains(self.client.get(url), 'class="action-bar"')

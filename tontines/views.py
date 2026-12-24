@@ -13,6 +13,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from accounts import faces, recovery
+from billing.services import check_can_create_tontine
 
 from . import notifications, reminders, services
 from .forms import AddGuestForm, AddMemberForm, ContributionForm, GoalForm, JoinForm, RejectForm, ReplaceMemberForm, TontineForm
@@ -120,6 +121,13 @@ def tontine_list(request):
 # Tontine
 # ---------------------------------------------------------------------------
 
+# Ce que l'on dit après « On cotise chaque ».
+FREQUENCY_CHOICES = [
+    (Tontine.Frequency.DAILY, "Jour"), (Tontine.Frequency.WEEKLY, "Semaine"),
+    (Tontine.Frequency.MONTHLY, "Mois"), (Tontine.Frequency.CUSTOM, "Autre"),
+]
+
+
 @login_required
 def tontine_create(request):
     form = TontineForm(request.POST or None, initial={"group_type": request.GET.get("groupe", "")})
@@ -129,13 +137,24 @@ def tontine_create(request):
         except ValidationError as exc:
             for message in _errors(exc):
                 form.add_error(None, message)
-            return render(request, "tontines/tontine_form.html", {"form": form, "limit_reached": True})
+            return render(request, "tontines/tontine_create.html", {
+                "form": form, "frequencies": FREQUENCY_CHOICES, "limit_reached": True,
+            })
         messages.success(
             request,
             f"Tontine créée. Partage le code {tontine.invite_code} pour inviter les membres.",
         )
         return redirect("tontine_detail", pk=tontine.pk)
-    return render(request, "tontines/tontine_form.html", {"form": form})
+    limit_message = ""
+    if request.method == "GET":
+        # Dire la limite avant les trois étapes, pas après.
+        try:
+            check_can_create_tontine(request.user)
+        except ValidationError as exc:
+            limit_message = " ".join(_errors(exc))
+    return render(request, "tontines/tontine_create.html", {
+        "form": form, "frequencies": FREQUENCY_CHOICES, "limit_message": limit_message,
+    })
 
 
 @login_required
@@ -165,6 +184,10 @@ def tontine_detail(request, pk):
     current = services.current_round(tontine)
     status = services.round_status(current) if current else None
     mine = services.get_participation(tontine, user)
+    can_collect = services.can_collect(tontine, user)
+    reminder = reminders.for_round(
+        current, status, user, request.build_absolute_uri(reverse("round_detail", args=[current.pk]))
+    ) if current and can_collect and tontine.status == Tontine.Status.ACTIVE else None
     context = {
         "tontine": tontine,
         "participations": participations,
@@ -175,7 +198,12 @@ def tontine_detail(request, pk):
             (r["state"] for r in status["rows"] if mine and r["participation"].pk == mine.pk), None
         ) if status else None,
         "can_manage": services.can_manage(tontine, user),
-        "can_collect": services.can_collect(tontine, user),
+        "can_collect": can_collect,
+        "reminder": reminder,
+        "to_confirm": sum(
+            services.can_review_own(tontine, user) if p.user_id == user.pk else can_collect
+            for p in status["pending"]
+        ) if status else 0,
         "my_participation": mine,
         "goal_form": GoalForm(instance=mine) if mine and mine.can_set_goal else None,
         "activation_problems": services.activation_problems(tontine) if tontine.is_draft else [],

@@ -91,6 +91,17 @@ class Tontine(models.Model):
     def is_draft(self):
         return self.status == self.Status.DRAFT
 
+    @property
+    def rhythm(self):
+        """« par mois », « tous les 10 jours »..., à lire après le montant."""
+        if self.frequency == self.Frequency.CUSTOM:
+            return f"tous les {self.interval_days} jours"
+        return {
+            self.Frequency.DAILY: "par jour",
+            self.Frequency.WEEKLY: "par semaine",
+            self.Frequency.MONTHLY: "par mois",
+        }[self.frequency]
+
     def active_participations(self):
         return self.participations.filter(status=Participation.Status.ACTIVE)
 

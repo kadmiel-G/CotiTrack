@@ -4,6 +4,7 @@
     <meta name="theme-color" content="#021342">
     <script>
         /* Affichage choisi dans Paramètres, gardé sur cet appareil. */
+        document.documentElement.classList.add("has-js");
         var ctPrefs = {}, ctDark = matchMedia("(prefers-color-scheme: dark)");
         try { ctPrefs = JSON.parse(localStorage.getItem("ct-prefs")) || {}; } catch (e) {}
         function ctApply() {

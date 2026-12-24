@@ -2,30 +2,20 @@
 {% load coti %}
 {% block title %}{{ tontine.name }}{% endblock %}
 {% block content %}
-<div class="page-head">
-    <div>
-        <a class="back" href="{% url 'tontine_list' %}">Toutes les tontines</a>
-        <h1>{{ tontine.name }} {% include "tontines/_status_badge.html" %}</h1>
-        <p>
-            <strong class="num">{{ tontine.contribution_amount|money:tontine.currency }}</strong> par membre, {{ tontine.get_frequency_display|lower }}{% if tontine.frequency == "PERSONNALISEE" %} (tous les {{ tontine.interval_days }} jours){% endif %}.
-            {% if tontine.group_type %}{{ tontine.get_group_type_display }}. {% endif %}{% if tontine.start_date %}Premier tour le {{ tontine.start_date|date:"j F Y" }}. {% endif %}Organisée par {{ tontine.created_by.display_name }}.
-        </p>
-        {% if tontine.description %}<p style="margin-top:8px">{{ tontine.description|linebreaksbr }}</p>{% endif %}
-    </div>
-    <div class="actions">
-        {% if can_manage %}
-            <a class="btn btn-secondary" href="{% url 'tontine_edit' tontine.pk %}">Modifier</a>
-            {% if tontine.status == "ACTIVE" %}
-                <form class="inline" method="post" action="{% url 'tontine_suspend' tontine.pk %}" onsubmit="return confirm('Suspendre la tontine ? Plus aucune cotisation ne pourra être saisie.');">{% csrf_token %}<button class="btn btn-secondary">Suspendre</button></form>
-            {% elif tontine.status == "SUSPENDUE" %}
-                <form class="inline" method="post" action="{% url 'tontine_suspend' tontine.pk %}">{% csrf_token %}<input type="hidden" name="action" value="resume"><button class="btn">Reprendre</button></form>
-            {% endif %}
-        {% endif %}
-        <a class="btn btn-secondary" href="{% url 'tontine_audit' tontine.pk %}">Journal</a>
-        {% if can_manage and can_archive %}<form class="inline" method="post" action="{% url 'tontine_archive' tontine.pk %}" onsubmit="return confirm('Archiver cette tontine ? Elle restera consultable, mais ne pourra plus être relancée.');">{% csrf_token %}<button class="btn btn-secondary">Archiver</button></form>{% endif %}
-    </div>
+<div class="tontine-head">
+    <h1>{{ tontine.name }}{% if tontine.status != "ACTIVE" %} {% include "tontines/_status_badge.html" %}{% endif %}</h1>
+    <p>{% if tontine.contribution_amount %}<span class="num">{{ tontine.contribution_amount|money:tontine.currency }}</span> {{ tontine.rhythm }}, {% endif %}{{ participations|length }} membre{{ participations|length|pluralize }}</p>
 </div>
 
+<nav class="panel-tabs" aria-label="Parties de la tontine" data-tabs>
+    {% if tontine.is_draft or current_round %}<a href="#tour">{% if tontine.is_draft %}Préparer{% else %}Ce tour{% endif %}</a>{% endif %}
+    <a href="#membres">Membres</a>
+    <a href="#infos">Infos</a>
+</nav>
+
+<div class="panels" data-panels>
+{% if tontine.is_draft or current_round %}
+<div class="panel" id="tour">
 {% if tontine.is_draft %}
 <section class="card">
     <div class="round-now">
@@ -58,45 +48,27 @@
 {% endif %}
 
 {% if current_round %}
-<section class="card">
-    <div class="round-now">
-        {% hive current_status.members status=current_status beneficiary=current_round.beneficiary currency=tontine.currency %}
-        <div>
-            <div class="card-header">
-                <h2>Tour {{ current_round.number }} sur {{ rounds|length }}</h2>
-                {% if current_status.is_late %}<span class="badge badge-danger">Échéance dépassée</span>{% else %}<span class="badge badge-plain num">Échéance le {{ current_round.due_date|date:"j M Y" }}</span>{% endif %}
-            </div>
-            <p class="receives">{% user_face current_round.beneficiary.user %}<span>La cagnotte va à <strong>{{ current_round.beneficiary.user.display_name }}</strong></span></p>
-            <p class="muted" style="margin-bottom:4px">Collecté et confirmé</p>
-            <div class="collect"><strong>{{ current_status.collected|money:tontine.currency }}</strong><span class="muted num">sur {{ current_status.expected|money:tontine.currency }}</span></div>
-            <div class="progress" role="progressbar" aria-label="Montant confirmé" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ current_status.collected|percent:current_status.expected }}"><span style="width:{{ current_status.collected|percent:current_status.expected }}%"></span></div>
-            <p class="small muted" style="margin-top:10px">
-                {{ current_status.confirmed|length }} payé{{ current_status.confirmed|length|pluralize }}, {{ current_status.pending|length }} en attente, {% if current_status.partial %}{{ current_status.partial|length }} incomplet{{ current_status.partial|length|pluralize }}, {% endif %}{{ current_status.unpaid|length }} sans cotisation.
-            </p>
-            {% if can_collect %}<div class="actions"><a class="btn" href="{% url 'round_detail' current_round.pk %}">Gérer les cotisations</a>
-            {% if tontine.status == "ACTIVE" and current_status.missing %}<a class="btn btn-secondary" href="{% url 'round_detail' current_round.pk %}#relancer">Relancer</a>{% endif %}</div>
-            {% elif my_state == "unpaid" or my_state == "partial" %}<a class="btn" href="{% url 'round_detail' current_round.pk %}#declarer">{% if my_state == "partial" %}Payer le reste{% else %}J'ai payé{% endif %}</a>
-            {% else %}
-            {% if my_state == "paid" %}<p class="my-state is-paid">Tu as payé ce tour</p>{% elif my_state == "pending" %}<p class="my-state">Ton paiement est en attente : le collecteur doit le confirmer</p>{% endif %}
-            <a class="btn btn-secondary" href="{% url 'round_detail' current_round.pk %}">Voir le tour</a>
-            {% endif %}
-        </div>
-    </div>
+<section class="card stage">
+    <h2>{% if current_status.missing %}Il manque <span class="num">{{ current_status.missing|money:tontine.currency }}</span>{% else %}La cagnotte est complète{% endif %}<br>pour {% if current_round.beneficiary.user_id == user.pk %}toi{% else %}{{ current_round.beneficiary.user.display_name }}{% endif %}</h2>
+    {% hive current_status.members status=current_status beneficiary=current_round.beneficiary currency=tontine.currency %}
+    <p class="stage-when">Tour {{ current_round.number }} sur {{ rounds|length }}, {% if current_status.is_late %}<strong class="late-text">échéance dépassée depuis le {{ current_round.due_date|date:"j F" }}</strong>{% else %}à payer avant le {{ current_round.due_date|date:"j F" }}{% endif %}</p>
+    {% if my_state == "paid" %}<p class="my-state is-paid">Tu as payé ce tour</p>{% elif my_state == "pending" %}<p class="my-state">Ton paiement est en attente : le collecteur doit le confirmer</p>{% endif %}
+    <a class="stage-more" href="{% url 'round_detail' current_round.pk %}">{% if can_collect %}Gérer les cotisations{% else %}Voir le détail du tour{% endif %}</a>
 </section>
+{% if tontine.status == "ACTIVE" %}
+{% if my_state == "unpaid" or my_state == "partial" %}
+<div class="action-bar"><a class="btn btn-gold" href="{% url 'round_detail' current_round.pk %}#declarer">{% if my_state == "partial" %}Payer le reste{% else %}J'ai payé{% endif %}</a></div>
+{% elif to_confirm %}
+<div class="action-bar"><a class="btn" href="{% url 'round_detail' current_round.pk %}">{% if to_confirm == 1 %}Confirmer 1 paiement{% else %}Confirmer {{ to_confirm }} paiements{% endif %}</a></div>
+{% elif reminder %}
+<div class="action-bar"><a class="btn" target="_blank" rel="noopener" href="{{ reminder.group }}">Relancer sur WhatsApp</a></div>
+{% endif %}
+{% endif %}
+{% endif %}
+</div>
 {% endif %}
 
-{% if goal_form %}
-<section class="card" id="projet">
-    <div class="card-header"><h2>Mon projet</h2></div>
-    <form class="goal-form" method="post" action="{% url 'goal_update' tontine.pk %}">
-        {% csrf_token %}
-        {% include "tontines/_field.html" with field=goal_form.goal %}
-        <button class="btn">Enregistrer</button>
-    </form>
-    <p class="small muted">Toi seul le vois. Il s'affiche sur ton accueil avec le nombre de jours avant ta cagnotte.</p>
-</section>
-{% endif %}
-
+<div class="panel" id="membres">
 <div class="grid grid-2">
     <section class="card">
         <div class="card-header">
@@ -184,9 +156,47 @@
         {% endif %}
     </section>
 </div>
+</div>
+
+<div class="panel" id="infos">
+<section class="card">
+    <div class="card-header"><h2>À propos</h2></div>
+    {% if tontine.description %}<p>{{ tontine.description|linebreaksbr }}</p>{% endif %}
+    <dl class="facts">
+        {% if tontine.group_type %}<div><dt>Groupe</dt><dd>{{ tontine.get_group_type_display }}</dd></div>{% endif %}
+        <div><dt>Organisée par</dt><dd>{{ tontine.created_by.display_name }}</dd></div>
+        {% if tontine.start_date %}<div><dt>Premier tour</dt><dd>{{ tontine.start_date|date:"j F Y" }}</dd></div>{% endif %}
+    </dl>
+    <div class="actions">
+        {% if can_manage %}
+            <a class="btn btn-secondary btn-sm" href="{% url 'tontine_edit' tontine.pk %}">Modifier</a>
+            {% if tontine.status == "ACTIVE" %}
+                <form class="inline" method="post" action="{% url 'tontine_suspend' tontine.pk %}" onsubmit="return confirm('Suspendre la tontine ? Plus aucune cotisation ne pourra être saisie.');">{% csrf_token %}<button class="btn btn-secondary btn-sm">Suspendre</button></form>
+            {% elif tontine.status == "SUSPENDUE" %}
+                <form class="inline" method="post" action="{% url 'tontine_suspend' tontine.pk %}">{% csrf_token %}<input type="hidden" name="action" value="resume"><button class="btn">Reprendre</button></form>
+            {% endif %}
+        {% endif %}
+        <a class="btn btn-secondary btn-sm" href="{% url 'tontine_audit' tontine.pk %}">Journal</a>
+        {% if can_manage and can_archive %}<form class="inline" method="post" action="{% url 'tontine_archive' tontine.pk %}" onsubmit="return confirm('Archiver cette tontine ? Elle restera consultable, mais ne pourra plus être relancée.');">{% csrf_token %}<button class="btn btn-secondary btn-sm">Archiver</button></form>{% endif %}
+    </div>
+</section>
+
+{% if goal_form %}
+<section class="card" id="projet">
+    <div class="card-header"><h2>Mon projet</h2></div>
+    <form class="goal-form" method="post" action="{% url 'goal_update' tontine.pk %}">
+        {% csrf_token %}
+        {% include "tontines/_field.html" with field=goal_form.goal %}
+        <button class="btn">Enregistrer</button>
+    </form>
+    <p class="small muted">Toi seul le vois. Il s'affiche sur ton accueil avec le nombre de jours avant ta cagnotte.</p>
+</section>
+{% endif %}
 
 <section class="card">
     <div class="card-header"><h2>Activité récente</h2><a href="{% url 'tontine_audit' tontine.pk %}">Journal complet</a></div>
     {% include "tontines/_timeline.html" with logs=recent_logs %}
 </section>
+</div>
+</div>
 {% endblock %}

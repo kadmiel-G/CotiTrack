@@ -21,7 +21,7 @@
         </p>
         {% endif %}
     </div>
-{% if status %}
+{% if status and not flower %}
     <ul class="hive-legend" aria-hidden="true">
         {% if "paid" in present %}<li><i class="cell-paid"></i>Payé</li>{% endif %}
         {% if "pending" in present %}<li><i class="cell-pending"></i>En attente</li>{% endif %}
