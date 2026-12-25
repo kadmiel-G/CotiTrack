@@ -15,14 +15,15 @@
         <div><dt>Dans le groupe</dt><dd>{{ members_count }} membre{{ members_count|pluralize }}</dd></div>
         {% if tontine.start_date %}<div><dt>Premier tour</dt><dd>{{ tontine.start_date|date:"j F Y" }}</dd></div>{% endif %}
     </dl>
-    {% if tontine.is_draft %}
+    {% if tontine.accepts_members and places_left %}
+    {% if entry %}{% include "tontines/_late_entry.html" %}{% endif %}
     <div class="actions actions-block">
         <a class="btn" href="{% url 'signup' %}?next={{ request.get_full_path|urlencode:'' }}">Créer mon compte et rejoindre</a>
         <a class="btn btn-secondary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode:'' }}">J'ai déjà un compte</a>
     </div>
     <p class="small muted">Gratuit. CotiTrack note qui a cotisé et qui reçoit la cagnotte. L'argent reste entre les membres.</p>
     {% else %}
-    <div class="notice">Cette tontine a déjà commencé : on ne peut plus la rejoindre. Parles-en à {{ tontine.created_by.display_name }}.</div>
+    <div class="notice">{% if tontine.accepts_members %}Le groupe est complet pour le moment.{% else %}Cette tontine est terminée : on ne peut plus la rejoindre.{% endif %} Parles-en à {{ tontine.created_by.display_name }}.</div>
     <a class="btn btn-secondary" href="{% url 'login' %}?next={{ request.get_full_path|urlencode:'' }}">J'en suis déjà membre</a>
     {% endif %}
 </section>

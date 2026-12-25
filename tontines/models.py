@@ -102,6 +102,11 @@ class Tontine(models.Model):
             self.Frequency.MONTHLY: "par mois",
         }[self.frequency]
 
+    @property
+    def accepts_members(self):
+        """On peut rejoindre un groupe en préparation ou en cours, dans la limite de la formule."""
+        return self.status in (self.Status.DRAFT, self.Status.ACTIVE, self.Status.SUSPENDED)
+
     def active_participations(self):
         return self.participations.filter(status=Participation.Status.ACTIVE)
 
@@ -167,8 +172,10 @@ class Participation(models.Model):
         blank=True,
     )
     joined_at = models.DateTimeField(auto_now_add=True)
-    # Après un remplacement en cours de route, chacun garde les tours dont il
-    # répond : l'ancien membre jusqu'à last_round, le nouveau dès first_round.
+    # Les tours dont chacun répond, quand le groupe change après le lancement.
+    # Remplacement : l'ancien membre jusqu'à last_round, le nouveau dès first_round.
+    # Arrivée : le nouveau dès first_round ; ceux qui ont déjà eu leur cagnotte sans
+    # lui s'arrêtent à last_round et ne cotisent pas pour la sienne.
     first_round = models.PositiveIntegerField("premier tour", null=True, blank=True)
     last_round = models.PositiveIntegerField("dernier tour", null=True, blank=True)
     # Ce que le membre veut faire de sa cagnotte. Lui seul le voit.
@@ -195,6 +202,11 @@ class Participation(models.Model):
     def can_set_goal(self):
         """Tant que la cagnotte n'a pas été remise."""
         return not self.rounds_won.filter(status=Round.Status.CLOSED).exists()
+
+    def owed_rounds(self):
+        """Les tours auxquels ce membre cotise (voir Round.members)."""
+        rounds = self.tontine.rounds.filter(number__gte=self.first_round or 1)
+        return rounds if self.last_round is None else rounds.filter(number__lte=self.last_round)
 
     @property
     def has_left(self):
@@ -365,6 +377,7 @@ class AuditLog(models.Model):
         TONTINE_COMPLETED = "TONTINE_TERMINEE", "Tontine terminée"
         TONTINE_ARCHIVED = "TONTINE_ARCHIVEE", "Tontine archivée"
         MEMBER_JOINED = "MEMBRE_AJOUTE", "Membre ajouté"
+        MEMBER_JOINED_LATE = "MEMBRE_AJOUTE_EN_COURS", "Membre ajouté après le lancement"
         MEMBER_REMOVED = "MEMBRE_RETIRE", "Membre retiré"
         MEMBER_REPLACED = "MEMBRE_REMPLACE", "Membre remplacé"
         MEMBER_ROLE_CHANGED = "ROLE_MODIFIE", "Rôle modifié"

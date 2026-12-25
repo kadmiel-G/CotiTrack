@@ -55,8 +55,8 @@ def _next_payment(user, today):
     ).select_related("tontine")
     for participation in participations:
         due = participation.tontine.contribution_amount or Decimal("0")
-        rounds = participation.tontine.rounds.filter(
-            status=Round.Status.OPEN, due_date__gt=today, number__gte=participation.first_round or 1
+        rounds = participation.owed_rounds().filter(
+            status=Round.Status.OPEN, due_date__gt=today
         ).select_related("tontine", "beneficiary__user").order_by("due_date", "number")
         for round_obj in rounds:
             if best and round_obj.due_date >= best.due_date:
@@ -85,7 +85,9 @@ def tontine_cards(tontines):
         )
         cards.append({
             "tontine": tontine, "round": current, "status": status,
-            "members_count": len(members), "paid_count": len(status["confirmed"]) if status else 0,
+            # Ceux qui cotisent à ce tour ; le groupe peut compter plus de monde.
+            "members_count": len(members), "group_count": tontine.active_participations().count(),
+            "paid_count": len(status["confirmed"]) if status else 0,
             "paid_percent": round(100 * len(status["confirmed"]) / len(members)) if status and members else 0,
             "missing_count": len(status["unpaid"]) + len(status["partial"]) if status else 0, "faces": [p.user for p in members[:FACES]],
         })
