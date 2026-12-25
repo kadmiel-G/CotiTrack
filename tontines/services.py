@@ -252,21 +252,29 @@ def archive_tontine(tontine, user):
 
 @transaction.atomic
 def add_member(tontine, actor, new_user):
-    """Ajout par l'organisateur, ou adhésion par code (actor == new_user)."""
+    """Ajout par l'organisateur, ou adhésion par code (actor == new_user), avant ou
+    après le lancement, tant que la formule de l'organisateur le permet."""
     if actor != new_user:
         _require(can_manage(tontine, actor))
+    # Tours puis tontine, dans l'ordre des autres opérations : ni clôture ni autre
+    # arrivée pendant l'ajout, et la limite de membres tient face à deux adhésions.
+    list(tontine.rounds.select_for_update(of=("self",)).order_by("number"))
+    tontine = Tontine.objects.select_for_update().get(pk=tontine.pk)
     if tontine.status == Tontine.Status.ARCHIVED:
         raise ValidationError("Cette tontine a été archivée par son organisateur.")
-    if not tontine.is_draft:
-        raise ValidationError(
-            "On ne peut plus rejoindre cette tontine : elle a déjà été lancée."
-        )
+    if not tontine.accepts_members:
+        raise ValidationError("On ne peut plus rejoindre cette tontine : elle est terminée.")
     participation = tontine.participations.filter(user=new_user).first()
     if participation and participation.status == Participation.Status.ACTIVE:
         raise ValidationError(f"{new_user.username} fait déjà partie de cette tontine.")
     from billing.services import check_can_add_member
 
     check_can_add_member(tontine)
+    if participation and participation.last_round is not None:
+        raise ValidationError(
+            f"{new_user.display_name} a déjà été remplacé dans cette tontine et ne peut pas y revenir."
+        )
+    entry = late_entry(tontine)
     if participation:
         participation.status = Participation.Status.ACTIVE
         participation.role = Participation.Role.MEMBER
@@ -276,8 +284,57 @@ def add_member(tontine, actor, new_user):
         participation = Participation.objects.create(
             tontine=tontine, user=new_user, status=Participation.Status.ACTIVE
         )
-    log(tontine, actor, AuditLog.Action.MEMBER_JOINED, f"{new_user.username} a rejoint la tontine.")
+    if entry:
+        _add_final_round(tontine, participation, entry)
+        log(tontine, actor, AuditLog.Action.MEMBER_JOINED_LATE,
+            f"{new_user.username} a rejoint la tontine en cours : cotise dès le tour {entry['start'].number}, "
+            f"reçoit la cagnotte au tour {entry['number']}, ajouté à la fin.")
+    else:
+        log(tontine, actor, AuditLog.Action.MEMBER_JOINED, f"{new_user.username} a rejoint la tontine.")
     return participation
+
+
+def late_entry(tontine):
+    """
+    Ce qui attend une personne qui rejoint une tontine lancée, ou None.
+
+    Elle cotise à partir du prochain tour à échoir et reçoit la cagnotte d'un tour
+    ajouté à la fin. Chacun verse à qui lui verse : elle ne doit rien pour les tours
+    passés, et leurs bénéficiaires ne cotisent pas pour le sien. Tout le monde reçoit
+    donc autant qu'il donne.
+    """
+    if tontine.is_draft or not tontine.accepts_members:
+        return None
+    rounds = list(tontine.rounds.order_by("number"))
+    still_open = [r for r in rounds if r.is_open]
+    if not still_open:
+        return None
+    today = timezone.localdate()
+    # Pas de retard dès l'arrivée : un tour échu reste l'affaire des anciens.
+    start = next((r for r in still_open if r.due_date >= today), still_open[-1])
+    number = rounds[-1].number + 1
+    payments = number - start.number + 1
+    return {
+        "start": start,
+        "number": number,
+        "due_date": tontine.due_date_for(number - 1),
+        "payments": payments,
+        "pot": payments * tontine.contribution_amount,
+    }
+
+
+def _add_final_round(tontine, newcomer, entry):
+    start, number = entry["start"].number, entry["number"]
+    newcomer.first_round = start
+    newcomer.position = number
+    newcomer.save(update_fields=["first_round", "position"])
+    # Ceux dont la cagnotte se remplit sans le nouveau membre s'arrêtent avant la sienne.
+    tontine.participations.filter(
+        status=Participation.Status.ACTIVE, last_round__isnull=True, rounds_won__number__lt=start
+    ).update(last_round=number - 1)
+    Round.objects.create(
+        tontine=tontine, number=number, due_date=entry["due_date"], beneficiary=newcomer
+    )
 
 
 @transaction.atomic
@@ -351,7 +408,7 @@ def takeover_round(participation):
         raise ValidationError("L'organisateur ne peut pas être remplacé.")
 
     start = None
-    for round_obj in tontine.rounds.filter(status=Round.Status.OPEN).order_by("number"):
+    for round_obj in participation.owed_rounds().filter(status=Round.Status.OPEN).order_by("number"):
         live = [c for c in round_obj.contributions.all()
                 if c.participation_id == participation.pk and c.status in LIVE_STATUSES]
         paid = sum((c.amount for c in live if c.status == Contribution.Status.CONFIRMED), Decimal("0"))
@@ -392,7 +449,7 @@ def replace_member(tontine, actor, participation, *, new_user=None, guest_name="
     if existing and (existing.status == Participation.Status.ACTIVE or existing.last_round is not None):
         raise ValidationError(f"{new_user.display_name} fait ou a déjà fait partie de cette tontine.")
 
-    position = participation.position
+    position, last_round = participation.position, participation.last_round
     participation.status = Participation.Status.LEFT
     participation.last_round = start - 1
     participation.position = None
@@ -401,6 +458,7 @@ def replace_member(tontine, actor, participation, *, new_user=None, guest_name="
     newcomer.status = Participation.Status.ACTIVE
     newcomer.role = Participation.Role.MEMBER
     newcomer.first_round = start
+    newcomer.last_round = last_round
     newcomer.position = position
     newcomer.save()
     participation.rounds_won.filter(status=Round.Status.OPEN).update(beneficiary=newcomer)
@@ -774,8 +832,8 @@ def dashboard_data(user):
     for participation in my_participations.select_related("tontine"):
         if participation.tontine.status != Tontine.Status.ACTIVE:
             continue
-        rounds = participation.tontine.rounds.filter(
-            status=Round.Status.OPEN, due_date__lte=today, number__gte=participation.first_round or 1
+        rounds = participation.owed_rounds().filter(
+            status=Round.Status.OPEN, due_date__lte=today
         ).exclude(
             contributions__in=Contribution.objects.filter(
                 participation=participation, status=Contribution.Status.PENDING

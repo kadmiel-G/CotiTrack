@@ -1,0 +1,14 @@
+{% load coti %}
+{% if places_left %}
+<p>Envoie l'invitation à ton groupe, ou dicte ce code : il se saisit dans « Rejoindre ». Il reste {{ places_left }} place{{ places_left|pluralize }}.</p>
+<p><span class="code">{{ tontine.invite_code }}</span></p>
+{% with amount=tontine.contribution_amount|money:tontine.currency %}
+<div class="actions" style="margin-bottom:12px">
+    <a class="btn btn-success" target="_blank" rel="noopener" href="https://wa.me/?text={% filter urlencode:'' %}Rejoins notre tontine « {{ tontine.name|safe }} » sur CotiTrack : {{ amount }} par membre. {{ invite_url|safe }}{% endfilter %}">Inviter sur WhatsApp</a>
+    <button type="button" class="btn btn-secondary" data-copy="{{ invite_url }}">Copier le lien</button>
+</div>
+{% endwith %}
+<p class="small muted share-link">Lien d'invitation : <a href="{{ invite_url }}">{{ invite_url }}</a></p>
+{% else %}
+<div class="notice">Le groupe est complet : la formule de l'organisateur ne permet pas plus de {{ participations|length }} membres.{% if tontine.created_by_id == user.pk %} <a href="{% url 'plans' %}">Voir les formules</a>{% endif %}</div>
+{% endif %}

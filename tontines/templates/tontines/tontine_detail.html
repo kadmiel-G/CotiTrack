@@ -22,22 +22,14 @@
     {% hive participations %}
     <div>
     <div class="card-header"><h2>Préparer le lancement</h2></div>
-    <p>Envoie l'invitation à ton groupe, ou dicte ce code : il se saisit dans « Rejoindre ».</p>
-    <p><span class="code">{{ tontine.invite_code }}</span></p>
-    {% with amount=tontine.contribution_amount|money:tontine.currency %}
-    <div class="actions" style="margin-bottom:12px">
-        <a class="btn btn-success" target="_blank" rel="noopener" href="https://wa.me/?text={% filter urlencode:'' %}Rejoins notre tontine « {{ tontine.name|safe }} » sur CotiTrack : {{ amount }} par membre. {{ invite_url|safe }}{% endfilter %}">Inviter sur WhatsApp</a>
-        <button type="button" class="btn btn-secondary" data-copy="{{ invite_url }}">Copier le lien</button>
-    </div>
-    {% endwith %}
-    <p class="small muted share-link">Lien d'invitation : <a href="{{ invite_url }}">{{ invite_url }}</a></p>
+    {% include "tontines/_invite.html" %}
     {% if can_manage %}
         {% if activation_problems %}
             <div class="notice">Avant de lancer :<ul>{% for p in activation_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
         {% else %}
             <div class="notice notice-info">Tout est prêt. Au lancement, l'ordre de passage est figé et les {{ participations|length }} tours sont générés.</div>
         {% endif %}
-        <form method="post" action="{% url 'tontine_activate' tontine.pk %}" onsubmit="return confirm('Lancer la tontine ? Les membres, l\'ordre de passage et le montant seront figés.');">
+        <form method="post" action="{% url 'tontine_activate' tontine.pk %}" onsubmit="return confirm('Lancer la tontine ? L\'ordre de passage et le montant seront figés. Tu pourras encore ajouter des membres : ils passeront à la fin.');">
             {% csrf_token %}
             <button class="btn" {% if activation_problems %}disabled{% endif %}>Lancer la tontine</button>
         </form>
@@ -54,6 +46,7 @@
     <p class="stage-when">Tour {{ current_round.number }} sur {{ rounds|length }}, {% if current_status.is_late %}<strong class="late-text">échéance dépassée depuis le {{ current_round.due_date|date:"j F" }}</strong>{% else %}à payer avant le {{ current_round.due_date|date:"j F" }}{% endif %}</p>
     {% if my_state == "paid" %}<p class="my-state is-paid">Tu as payé ce tour</p>{% elif my_state == "pending" %}<p class="my-state">Ton paiement est en attente : le collecteur doit le confirmer</p>{% endif %}
     <a class="stage-more" href="{% url 'round_detail' current_round.pk %}">{% if can_collect %}Gérer les cotisations{% else %}Voir le détail du tour{% endif %}</a>
+    {% if tontine.accepts_members and places_left %}<a class="stage-more" href="#inviter">Inviter quelqu'un</a>{% endif %}
 </section>
 {% if tontine.status == "ACTIVE" %}
 {% if my_state == "unpaid" or my_state == "partial" %}
@@ -69,6 +62,13 @@
 {% endif %}
 
 <div class="panel" id="membres">
+{% if tontine.accepts_members and not tontine.is_draft %}
+<section class="card" id="inviter">
+    <div class="card-header"><h2>Inviter quelqu'un</h2></div>
+    {% include "tontines/_invite.html" %}
+    {% if places_left %}<p class="small muted">La tontine a commencé : chaque nouvelle personne cotise à partir du prochain tour à payer et reçoit la cagnotte à la fin, dans un tour ajouté pour elle.</p>{% endif %}
+</section>
+{% endif %}
 <div class="grid grid-2">
     <section class="card">
         <div class="card-header">
@@ -116,7 +116,7 @@
             </li>
             {% endfor %}
         </ul>
-        {% if can_manage and tontine.is_draft %}
+        {% if can_manage and tontine.accepts_members and places_left %}
         <details style="margin-top:12px">
             <summary>Ajouter une personne sans smartphone</summary>
             <p class="small muted">Elle n'a pas besoin de compte. Un collecteur saisit ses paiements à sa place.</p>

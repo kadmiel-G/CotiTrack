@@ -113,9 +113,10 @@ class TontineLifecycleTests(Fixture):
         self.tontine.refresh_from_db()
         self.assertEqual(self.tontine.status, Tontine.Status.ACTIVE)
 
-    def test_cannot_join_after_launch(self):
+    def test_cannot_join_once_finished(self):
         self.launch()
-        with self.assertRaises(ValidationError):
+        Tontine.objects.filter(pk=self.tontine.pk).update(status=Tontine.Status.COMPLETED)
+        with self.assertRaisesMessage(ValidationError, "elle est terminée"):
             services.join_by_code(self.outsider, self.tontine.invite_code)
 
     def test_locked_fields_after_launch(self):
@@ -928,6 +929,144 @@ class ReplaceMemberTests(Fixture):
         self.client.force_login(self.carla)
         url = reverse("member_replace", args=[self.tontine.pk, self.part(self.dede).pk])
         self.assertEqual(self.client.get(url).status_code, 403)
+
+
+class LateJoinTests(Fixture):
+    """Rejoindre après le lancement : un tour s'ajoute à la fin."""
+
+    def join(self, user):
+        services.join_by_code(user, self.tontine.invite_code)
+        return self.part(user)
+
+    def payers(self, number):
+        return {p.user.username for p in self.tontine.rounds.get(number=number).members()}
+
+    def close(self, number):
+        round_obj = self.tontine.rounds.get(number=number)
+        for p in round_obj.members():
+            self.pay_confirmed(round_obj, p.user)
+        return services.close_round(round_obj, self.org)
+
+    def assert_everyone_gets_what_they_give(self):
+        rounds = list(self.tontine.rounds.order_by("number"))
+        for p in self.tontine.active_participations():
+            given = sum(1 for r in rounds if r.members().filter(pk=p.pk).exists())
+            received = sum(r.members().count() for r in rounds if r.beneficiary_id == p.pk)
+            self.assertEqual(given, received, p.user.username)
+
+    def test_newcomer_gets_a_final_round(self):
+        # Le tour 1 est échu depuis 5 jours : le nouveau n'y est pas en retard.
+        self.launch()
+        newcomer = self.join(self.outsider)
+        last = self.tontine.rounds.get(number=4)
+        self.assertEqual((newcomer.first_round, newcomer.position), (2, 4))
+        self.assertEqual(last.beneficiary, newcomer)
+        self.assertEqual(last.due_date, add_months(self.tontine.start_date, 3))
+        self.assertEqual(self.payers(1), {"awa", "bob", "carla"})
+        self.assertEqual(self.payers(2), {"awa", "bob", "carla", "intrus"})
+        self.assertEqual(self.payers(4), {"bob", "carla", "intrus"})
+        self.assert_everyone_gets_what_they_give()
+
+    def test_newcomer_pays_the_current_round_when_not_overdue(self):
+        self.tontine.start_date = timezone.localdate()
+        self.tontine.save()
+        self.launch()
+        self.assertEqual(self.join(self.outsider).first_round, 1)
+        self.assertIsNone(self.part(self.org).last_round)
+        self.assertEqual(self.payers(1), self.payers(4))
+        self.assert_everyone_gets_what_they_give()
+
+    def test_several_newcomers_until_the_end(self):
+        self.launch()
+        self.close(1)
+        self.join(self.outsider)
+        self.close(2)
+        Tontine.objects.filter(pk=self.tontine.pk).update(status=Tontine.Status.SUSPENDED)
+        self.join(make_user("dado"))
+        Tontine.objects.filter(pk=self.tontine.pk).update(status=Tontine.Status.ACTIVE)
+        self.assert_everyone_gets_what_they_give()
+        for number in (3, 4, 5):
+            self.close(number)
+        self.tontine.refresh_from_db()
+        self.assertEqual(self.tontine.status, Tontine.Status.COMPLETED)
+
+    def test_member_who_stops_early_is_not_asked_to_pay(self):
+        self.launch()
+        self.close(1)
+        self.join(self.outsider)
+        self.tontine.rounds.filter(number__in=(2, 3)).update(status=Round.Status.CLOSED)
+        self.tontine.rounds.filter(number=4).update(due_date=timezone.localdate() - timedelta(days=1))
+        self.assertEqual(services.dashboard_data(self.org)["my_late"], [])
+        self.assertEqual(len(services.dashboard_data(self.bob)["my_late"]), 1)
+        self.assertFalse(any("en retard" in i["text"] for i in notifications.for_user(self.org)))
+        self.assertTrue(any("en retard" in i["text"] for i in notifications.for_user(self.bob)))
+        self.tontine.rounds.filter(number=4).update(due_date=timezone.localdate() + timedelta(days=9))
+        self.assertIsNone(home_data(self.org)["to_pay"])
+        self.assertEqual(home_data(self.bob)["to_pay"].number, 4)
+
+    def test_replacement_keeps_the_last_round(self):
+        # Awa et Bob ont des tours échus : Bob ne cotise pas pour la nouvelle personne.
+        self.tontine.start_date = timezone.localdate() - timedelta(days=40)
+        self.tontine.save()
+        self.launch()
+        self.join(self.outsider)
+        self.assertEqual(self.part(self.bob).last_round, 3)
+        newcomer = services.replace_member(self.tontine, self.org, self.part(self.bob), guest_name="Dossou")
+        self.assertEqual(newcomer.last_round, 3)
+        self.assertEqual(self.payers(4), {"carla", "intrus"})
+
+    def test_newcomer_can_be_replaced(self):
+        self.launch()
+        self.join(self.outsider)
+        guest = services.replace_member(self.tontine, self.org, self.part(self.outsider), guest_name="Dossou")
+        self.assertEqual(guest.first_round, 2)
+        with self.assertRaisesMessage(ValidationError, "ne peut pas y revenir"):
+            self.join(self.outsider)
+
+    def test_member_limit_still_applies(self):
+        from billing.models import SubscriptionPlan
+
+        self.launch()
+        SubscriptionPlan.objects.filter(code="FREE").update(max_members_per_tontine=4)
+        self.join(self.outsider)
+        with self.assertRaisesMessage(ValidationError, "a atteint 4 membres"):
+            self.join(make_user("dado"))
+        self.assertEqual(self.tontine.rounds.count(), 4)
+        self.client.force_login(self.org)
+        page = self.client.get(reverse("tontine_detail", args=[self.tontine.pk]))
+        self.assertContains(page, "Le groupe est complet")
+        self.assertNotContains(page, "Inviter sur WhatsApp")
+        self.client.logout()
+        page = self.client.get(reverse("tontine_join"), {"code": self.tontine.invite_code})
+        self.assertContains(page, "Le groupe est complet")
+
+    def test_invitation_stays_visible_after_launch(self):
+        self.launch()
+        self.client.force_login(self.org)
+        page = self.client.get(reverse("tontine_detail", args=[self.tontine.pk]))
+        self.assertContains(page, "Inviter sur WhatsApp", count=1)
+        self.assertContains(page, reverse("guest_add", args=[self.tontine.pk]))
+        self.client.post(reverse("guest_add", args=[self.tontine.pk]), {"name": "Maman Rose"})
+        self.assertEqual(self.tontine.rounds.count(), 4)
+
+    def test_link_explains_then_signup_joins(self):
+        self.launch()
+        link = f"{reverse('tontine_join')}?code={self.tontine.invite_code}"
+        page = self.client.get(link)
+        self.assertContains(page, "Tu cotises à partir du tour 2")
+        self.assertContains(page, "3 cotisations versées")
+        self.assertContains(page, "Créer mon compte et rejoindre")
+        page = self.client.get(f"{reverse('signup')}?{urlencode({'next': link})}")
+        self.assertEqual(page.context["invited"], self.tontine)
+        self.client.force_login(self.outsider)
+        self.assertContains(self.client.get(link), "Tu cotises à partir du tour 2")
+        self.client.post(link, {"code": self.tontine.invite_code})
+        self.assertEqual(self.part(self.outsider).first_round, 2)
+
+    def test_whole_group_is_notified(self):
+        self.launch()
+        self.join(self.outsider)
+        self.assertTrue(any("intrus a rejoint" in i["text"] for i in notifications.for_user(self.bob)))
 
 
 class LeaveAndAdminTests(Fixture):

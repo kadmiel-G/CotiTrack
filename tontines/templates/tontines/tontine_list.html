@@ -22,7 +22,7 @@
             {% elif card.status.is_late and card.status.missing %}<span class="badge badge-danger">En retard</span>{% endif %}
         </div>
         <h3><a href="{% url 'tontine_detail' card.tontine.pk %}">{{ card.tontine.name }}</a></h3>
-        <p class="meta">{{ card.members_count }} membre{{ card.members_count|pluralize }}, <span class="num">{{ card.tontine.contribution_amount|money:card.tontine.currency }}</span> chacun. {{ card.tontine.get_frequency_display }}.</p>
+        <p class="meta">{{ card.group_count }} membre{{ card.group_count|pluralize }}, <span class="num">{{ card.tontine.contribution_amount|money:card.tontine.currency }}</span> chacun. {{ card.tontine.get_frequency_display }}.</p>
         {% if card.status %}
         <div class="progress" role="progressbar" aria-label="Collecté pour le tour {{ card.round.number }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ card.status.collected|percent:card.status.expected }}"><span style="width:{{ card.status.collected|percent:card.status.expected }}%"></span></div>
         <p class="tontine-card-foot"><span class="num"><strong>{{ card.status.collected|money:card.tontine.currency }}</strong> sur {{ card.status.expected|money:card.tontine.currency }}</span><span>Tour de {{ card.round.beneficiary.user.display_name }}</span></p>

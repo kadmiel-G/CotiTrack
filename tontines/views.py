@@ -13,7 +13,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from accounts import faces, recovery
-from billing.services import check_can_create_tontine
+from billing.services import check_can_create_tontine, places_left
 
 from . import notifications, reminders, services
 from .forms import AddGuestForm, AddMemberForm, ContributionForm, GoalForm, JoinForm, RejectForm, ReplaceMemberForm, TontineForm
@@ -211,6 +211,7 @@ def tontine_detail(request, pk):
         "add_member_form": AddMemberForm(),
         "add_guest_form": AddGuestForm(),
         "can_archive": tontine.status in (Tontine.Status.DRAFT, Tontine.Status.COMPLETED),
+        "places_left": places_left(tontine) if tontine.accepts_members else 0,
         "invite_url": request.build_absolute_uri(f"{reverse('tontine_join')}?code={tontine.invite_code}"),
         "roles": Participation.Role.choices,
         "recent_logs": tontine.audit_logs.select_related("actor")[:8],
@@ -226,6 +227,7 @@ def tontine_join(request):
         if request.method == "GET" and invited and invited.status != Tontine.Status.ARCHIVED:
             return render(request, "tontines/invitation.html", {
                 "tontine": invited, "members_count": invited.active_participations().count(),
+                "places_left": places_left(invited), "entry": services.late_entry(invited),
             })
         return redirect_to_login(request.get_full_path())
     if request.method == "GET" and invited and services.get_participation(invited, request.user):
@@ -235,7 +237,9 @@ def tontine_join(request):
         tontine = services.join_by_code(request.user, form.cleaned_data["code"])
         messages.success(request, f"Bienvenue dans « {tontine.name} » !", extra_tags="fx-join")
         return redirect("tontine_detail", pk=tontine.pk)
-    return render(request, "tontines/join.html", {"form": form, "invited": invited})
+    return render(request, "tontines/join.html", {
+        "form": form, "invited": invited, "entry": services.late_entry(invited) if invited else None,
+    })
 
 
 @login_required

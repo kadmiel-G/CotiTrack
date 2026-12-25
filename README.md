@@ -44,6 +44,10 @@ toute modification d'un côté doit être reportée de l'autre.
 6. **Clôturer le tour** quand la cagnotte est remise : le montant remis et les impayés
    sont inscrits au journal. Les tours se clôturent dans l'ordre, et le bénéficiaire
    confirme avoir reçu la cagnotte. Le dernier tour clôturé termine la tontine.
+   **Accueillir quelqu'un** après le lancement : le lien d'invitation reste valable
+   jusqu'à la limite de membres de la formule. La personne cotise à partir du prochain
+   tour à échoir et reçoit la cagnotte d'un tour ajouté à la fin. Ceux qui ont déjà eu
+   leur cagnotte sans elle ne cotisent pas pour la sienne : chacun reçoit ce qu'il donne.
    **Remplacer un membre** après le lancement : la nouvelle personne prend sa place et
    cotise à partir du premier tour non payé. Impossible pour quelqu'un qui a déjà eu
    la cagnotte, ou dont le tour en cours est payé en partie.
