@@ -56,6 +56,13 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 });
 
+/* Le contenu arrive du côté où l'on va : à droite pour avancer, à gauche pour revenir. */
+function ctSlide(element, forward) {
+    element.classList.remove("slide-next", "slide-prev");
+    void element.offsetWidth;
+    element.classList.add(forward ? "slide-next" : "slide-prev");
+}
+
 /* La ruche : on peut arrêter l'animation (choix gardé sur l'appareil), et elle
    s'arrête seule hors de l'écran pour ménager la batterie. */
 (function () {
@@ -84,4 +91,51 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         apply();
     });
+})();
+
+/* Onglets d'une tontine : sans JavaScript, tout reste affiché à la suite. */
+(function () {
+    var nav = document.querySelector("[data-tabs]");
+    if (!nav) { return; }
+    var tabs = Array.prototype.slice.call(nav.querySelectorAll("a"));
+    var panels = tabs.map(function (tab) { return document.querySelector(tab.getAttribute("href")); });
+    var KEY = "ct-tab:" + location.pathname;
+
+    function show(index) {
+        tabs.forEach(function (tab, i) {
+            if (i === index) { tab.setAttribute("aria-current", "true"); } else { tab.removeAttribute("aria-current"); }
+            panels[i].hidden = i !== index;
+        });
+    }
+    /* L'onglet qui contient la cible d'un lien, par exemple #projet dans Infos. */
+    function indexOf(hash) {
+        var target = hash.length > 1 && document.getElementById(hash.slice(1));
+        return target ? panels.findIndex(function (panel) { return panel.contains(target); }) : -1;
+    }
+    function follow() {
+        var index = indexOf(location.hash);
+        if (index < 0) { return; }
+        show(index);
+        if (panels[index].id !== location.hash.slice(1)) { document.getElementById(location.hash.slice(1)).scrollIntoView(); }
+    }
+    nav.addEventListener("click", function (event) {
+        var index = tabs.indexOf(event.target.closest("a"));
+        if (index < 0) { return; }
+        event.preventDefault();
+        var before = panels.findIndex(function (panel) { return !panel.hidden; });
+        history.replaceState(null, "", tabs[index].getAttribute("href"));
+        show(index);
+        if (index !== before) { ctSlide(panels[index], index > before); }
+    });
+    window.addEventListener("hashchange", follow);
+    /* Après un formulaire, on revient dans le même onglet. */
+    var back = "";
+    try { back = sessionStorage.getItem(KEY) || ""; sessionStorage.removeItem(KEY); } catch (e) { /* stockage bloqué */ }
+    document.addEventListener("submit", function (event) {
+        var index = panels.findIndex(function (panel) { return panel.contains(event.target); });
+        try { if (index >= 0) { sessionStorage.setItem(KEY, "#" + panels[index].id); } } catch (e) { /* idem */ }
+    });
+    show(Math.max(indexOf(back), 0));
+    follow();
+    document.documentElement.classList.add("tabs-ready");
 })();

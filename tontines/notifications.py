@@ -27,6 +27,8 @@ GROUP_EVENTS = [
     AuditLog.Action.TONTINE_ACTIVATED, AuditLog.Action.TONTINE_SUSPENDED,
     AuditLog.Action.TONTINE_RESUMED, AuditLog.Action.TONTINE_COMPLETED,
     AuditLog.Action.ROUND_CLOSED, AuditLog.Action.POT_RECEIVED,
+    # Un tour s'ajoute à la fin : tout le groupe est concerné.
+    AuditLog.Action.MEMBER_JOINED_LATE,
 ]
 
 
@@ -74,7 +76,8 @@ def _reminders(user, today):
                 r.tontine, _midnight(r.due_date - timedelta(days=DAYS_BEFORE)), _round_url(r),
             ))
         left = (r.tontine.contribution_amount or Decimal("0")) - paid[r.pk]
-        if r.number < (me.first_round or 1) or r.pk in waiting or left <= 0:
+        owed = (me.first_round or 1) <= r.number and (me.last_round is None or r.number <= me.last_round)
+        if not owed or r.pk in waiting or left <= 0:
             continue
         amount = format_money(left, r.tontine.currency)
         if r.due_date < today:

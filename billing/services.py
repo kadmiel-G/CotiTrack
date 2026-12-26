@@ -234,6 +234,12 @@ def check_can_create_tontine(user):
         )
 
 
+def places_left(tontine):
+    """Combien de personnes peuvent encore rejoindre, selon la formule de l'organisateur."""
+    limit = effective_plan(tontine.created_by).max_members_per_tontine
+    return max(0, limit - tontine.active_participations().count())
+
+
 def check_can_add_member(tontine):
     plan = effective_plan(tontine.created_by)
     limit = plan.max_members_per_tontine

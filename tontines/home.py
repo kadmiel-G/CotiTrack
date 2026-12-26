@@ -12,7 +12,8 @@ from . import services
 from .business import business_tontines
 from .models import Contribution, Participation, Round, Tontine
 
-CARDS = 6
+CARDS = 4
+TRAIL = 5
 FACES = 3
 
 
@@ -34,7 +35,16 @@ def _next_payout(user, today):
         members = round_obj.members().count()
         round_obj.pot = (round_obj.tontine.contribution_amount or Decimal("0")) * members
         round_obj.days_left = (round_obj.due_date - today).days
+        round_obj.trail = _trail(round_obj)
     return round_obj
+
+
+def _trail(round_obj):
+    """Le chemin vers ma cagnotte : quelques tours autour du mien."""
+    rounds = list(round_obj.tontine.rounds.order_by("number"))
+    mine = next(i for i, r in enumerate(rounds) if r.pk == round_obj.pk)
+    start = max(0, min(mine - TRAIL // 2, len(rounds) - TRAIL))
+    return rounds[start:start + TRAIL]
 
 
 def _next_payment(user, today):
@@ -45,8 +55,8 @@ def _next_payment(user, today):
     ).select_related("tontine")
     for participation in participations:
         due = participation.tontine.contribution_amount or Decimal("0")
-        rounds = participation.tontine.rounds.filter(
-            status=Round.Status.OPEN, due_date__gt=today, number__gte=participation.first_round or 1
+        rounds = participation.owed_rounds().filter(
+            status=Round.Status.OPEN, due_date__gt=today
         ).select_related("tontine", "beneficiary__user").order_by("due_date", "number")
         for round_obj in rounds:
             if best and round_obj.due_date >= best.due_date:
@@ -75,7 +85,11 @@ def tontine_cards(tontines):
         )
         cards.append({
             "tontine": tontine, "round": current, "status": status,
-            "members_count": len(members), "faces": [p.user for p in members[:FACES]],
+            # Ceux qui cotisent à ce tour ; le groupe peut compter plus de monde.
+            "members_count": len(members), "group_count": tontine.active_participations().count(),
+            "paid_count": len(status["confirmed"]) if status else 0,
+            "paid_percent": round(100 * len(status["confirmed"]) / len(members)) if status and members else 0,
+            "missing_count": len(status["unpaid"]) + len(status["partial"]) if status else 0, "faces": [p.user for p in members[:FACES]],
         })
     return cards
 
@@ -87,6 +101,8 @@ def home_data(user):
     data["to_pay"] = urgent[0] if urgent else _next_payment(user, today)
     data["to_pay_late"] = bool(data["my_late"])
     data["to_pay_today"] = bool(data["my_today"]) and not data["my_late"]
+    if data["to_pay_late"]:
+        data["to_pay"].days_late = (today - data["to_pay"].due_date).days
     data["also_to_pay"] = urgent[1:]
     data["next_payout"] = _next_payout(user, today)
 

@@ -1,0 +1,2 @@
+{% load coti %}
+<div class="notice notice-info">Cette tontine a déjà commencé. Tu cotises à partir du tour {{ entry.start.number }}, avant le {{ entry.start.due_date|date:"j F Y" }}, et tu reçois la cagnotte au tour {{ entry.number }}, le {{ entry.due_date|date:"j F Y" }} : {{ entry.payments }} cotisations versées, <span class="num">{{ entry.pot|money:tontine.currency }}</span> reçus. Si d'autres personnes rejoignent après toi, tu cotises aussi pour elles et ta cagnotte grandit d'autant.</div>

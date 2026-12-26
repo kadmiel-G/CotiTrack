@@ -21,26 +21,40 @@
 </section>
 {% endif %}
 
+{% if next_payout or to_pay %}
 <div class="leads{% if to_pay_late or to_pay_today %} is-urgent{% endif %}">
+{% if to_pay %}
+<section class="lead lead-pay">
+    <div class="lead-top">
+        <h2>À payer</h2>
+        <span class="due{% if to_pay_late %} is-late{% endif %}">{% if to_pay_late %}En retard de {{ to_pay.days_late }} jour{{ to_pay.days_late|pluralize }}{% elif to_pay_today %}Aujourd'hui{% else %}Avant le {{ to_pay.due_date|date:"j F" }}{% endif %}</span>
+    </div>
+    <p class="pay-amount num">{{ to_pay.my_remaining|money:to_pay.tontine.currency }}</p>
+    <p>{{ to_pay.tontine.name }}, tour {{ to_pay.number }}. La cagnotte va à {% if to_pay.beneficiary.user_id == user.pk %}toi{% else %}{{ to_pay.beneficiary.user.display_name }}{% endif %}.</p>
+    <a class="btn btn-gold btn-block" href="{% url 'round_detail' to_pay.pk %}#declarer">J'ai payé</a>
+</section>
+{% endif %}
 {% if next_payout %}
 <section class="lead lead-peach">
-    <h2>{% if next_payout.beneficiary.goal %}{{ next_payout.beneficiary.goal }}{% else %}Ta prochaine cagnotte{% endif %}</h2>
-    <p class="countdown">{% if next_payout.days_left == 0 %}Aujourd'hui{% elif next_payout.days_left == 1 %}Demain{% else %}<span class="num">{{ next_payout.days_left }} jours</span>{% endif %}</p>
-    <p><strong class="num">{{ next_payout.pot|money:next_payout.tontine.currency }}</strong> le {{ next_payout.due_date|date:"j F" }}, si tout le monde cotise.<br><a href="{% url 'tontine_detail' next_payout.tontine_id %}">{{ next_payout.tontine.name }}</a></p>
+    <div class="lead-top">
+        <h2 class="goal">{% if next_payout.beneficiary.goal %}{{ next_payout.beneficiary.goal }}{% else %}Ta prochaine cagnotte{% endif %}</h2>
+        <p class="countdown">{% if next_payout.days_left == 0 %}Aujourd'hui{% elif next_payout.days_left == 1 %}Demain{% else %}<span class="num">{{ next_payout.days_left }} jours</span>{% endif %}</p>
+    </div>
+    <ol class="trail" aria-label="Les tours jusqu'à ta cagnotte">
+        {% for r in next_payout.trail %}
+        <li class="{% if r.pk == next_payout.pk %}is-me{% elif r.status == "CLOTURE" %}is-done{% endif %}">
+            <span class="hex trail-cell">{% if r.pk == next_payout.pk %}{% user_face user %}{% elif r.status == "CLOTURE" %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.500 4 4 8-9"/></svg>{% else %}<span class="num" aria-hidden="true">{{ r.number }}</span>{% endif %}</span>
+            <span class="sr-only">Tour {{ r.number }}{% if r.pk == next_payout.pk %}, le tien{% elif r.status == "CLOTURE" %}, clôturé{% endif %},</span>
+            <span class="trail-date">{{ r.due_date|date:"j b" }}</span>
+        </li>
+        {% endfor %}
+    </ol>
+    <p><strong class="num">{{ next_payout.pot|money:next_payout.tontine.currency }}</strong> pour toi le {{ next_payout.due_date|date:"j F" }}, si tout le monde cotise dans <a href="{% url 'tontine_detail' next_payout.tontine_id %}">{{ next_payout.tontine.name }}</a>.</p>
     <a class="goal-link" href="{% url 'tontine_detail' next_payout.tontine_id %}#projet">{% if next_payout.beneficiary.goal %}Changer mon projet{% else %}Que vas-tu en faire ? Ajoute ton projet{% endif %}</a>
 </section>
 {% endif %}
-{% if to_pay %}
-<section class="lead lead-pay">
-    <div>
-        <h2>{% if to_pay_late %}En retard depuis le {{ to_pay.due_date|date:"j F" }}{% elif to_pay_today %}À payer aujourd'hui{% else %}À payer avant le {{ to_pay.due_date|date:"j F" }}{% endif %}</h2>
-        <p class="pay-amount num">{{ to_pay.my_remaining|money:to_pay.tontine.currency }}</p>
-        <p>{{ to_pay.tontine.name }}, tour {{ to_pay.number }}<br>la cagnotte va à {% if to_pay.beneficiary.user_id == user.pk %}toi{% else %}{{ to_pay.beneficiary.user.display_name }}{% endif %}</p>
-    </div>
-    <a class="btn btn-gold" href="{% url 'round_detail' to_pay.pk %}#declarer">J'ai payé</a>
-</section>
-{% endif %}
 </div>
+{% endif %}
 
 {% if to_review %}
 <section class="card" id="a-confirmer">
@@ -70,7 +84,6 @@
 </section>
 {% endif %}
 
-{% include "accounts/_recovery_notice.html" %}
 {% if also_to_pay %}
 <section class="card">
     <div class="card-header"><h2>Aussi à payer</h2></div>
@@ -119,17 +132,26 @@
     <ul class="list tontines">
         {% for card in cards %}
         <li>
-            <span class="faces-stack">{% for member in card.faces %}{% user_face member %}{% endfor %}</span>
+            {% if card.status and card.tontine.status == "ACTIVE" %}
+            <span class="hex ring{% if card.status.is_late and card.missing_count %} is-late{% endif %}" aria-hidden="true" style="--part: {{ card.paid_percent }}%"><span class="hex num">{{ card.paid_count }}/{{ card.members_count }}</span></span>
             <div class="grow">
                 <a href="{% url 'tontine_detail' card.tontine.pk %}">{{ card.tontine.name }}</a>
-                <div class="meta">{% if card.round and card.tontine.status == "ACTIVE" %}Tour de {{ card.round.beneficiary.user.display_name }}{% else %}{{ card.tontine.members_count }} membre{{ card.tontine.members_count|pluralize }}{% endif %}</div>
-                {% if card.status and card.tontine.status == "ACTIVE" %}<div class="pot num"><strong>{{ card.status.collected|money:card.tontine.currency }}</strong> sur {{ card.status.expected|money:card.tontine.currency }}</div>{% endif %}
+                <div class="meta">{% if card.paid_count == card.members_count %}Tout le monde a payé{% else %}{% if card.paid_count %}{{ card.paid_count }} {{ card.paid_count|pluralize:"a,ont" }} payé{% else %}Personne n'a encore payé{% endif %}{% if card.status.pending %}, {{ card.status.pending|length }} en attente{% endif %}{% if card.missing_count and card.status.is_late %}, {{ card.missing_count }} en retard{% elif card.missing_count and card.paid_count %}, il en manque {{ card.missing_count }}{% endif %}{% endif %}</div>
             </div>
-            {% if not card.status or card.tontine.status != "ACTIVE" %}{% include "tontines/_status_badge.html" with tontine=card.tontine %}{% endif %}
+            {% else %}
+            <span class="hex ring is-empty" aria-hidden="true"><span class="hex num">{{ card.members_count }}</span></span>
+            <div class="grow">
+                <a href="{% url 'tontine_detail' card.tontine.pk %}">{{ card.tontine.name }}</a>
+                <div class="meta">{{ card.members_count }} membre{{ card.members_count|pluralize }}</div>
+            </div>
+            {% include "tontines/_status_badge.html" with tontine=card.tontine %}
+            {% endif %}
         </li>
         {% endfor %}
     </ul>
 </section>
+
+{% include "accounts/_recovery_notice.html" %}
 
 {% if upcoming %}
 <section class="card">
@@ -154,5 +176,7 @@
     <div class="stat"><div class="label">À confirmer</div><div class="value">{{ to_review_count }}</div></div>
     <div class="stat"><div class="label">Cotisé et confirmé</div><div class="value num">{{ total_paid|money }}</div></div>
 </div>
+{% else %}
+{% include "accounts/_recovery_notice.html" %}
 {% endif %}
 {% endblock %}

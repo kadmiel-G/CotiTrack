@@ -81,7 +81,7 @@ def _invited_tontine(request):
     if not target or target.path != reverse("tontine_join"):
         return None
     tontine = find_by_code(QueryDict(target.query).get("code"))
-    return tontine if tontine and tontine.is_draft else None
+    return tontine if tontine and tontine.accepts_members else None
 
 
 def _join_invited(request, user, tontine):
@@ -93,7 +93,7 @@ def _join_invited(request, user, tontine):
     except ValidationError as exc:
         messages.error(request, f"Ton compte est créé, mais tu n'as pas pu rejoindre « {tontine.name} ». {' '.join(exc.messages)}")
         return reverse("dashboard")
-    messages.success(request, f"Bienvenue dans « {tontine.name} » !")
+    messages.success(request, f"Bienvenue dans « {tontine.name} » !", extra_tags="fx-join")
     return reverse("tontine_detail", args=[tontine.pk])
 
 
