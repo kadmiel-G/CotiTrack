@@ -8,6 +8,8 @@ from decimal import Decimal
 from django.db.models import Sum
 from django.utils import timezone
 
+from accounts.names import has_phone_number
+
 from . import services
 from .business import business_tontines
 from .models import Contribution, Participation, Round, Tontine
@@ -104,6 +106,8 @@ def home_data(user):
     if data["to_pay_late"]:
         data["to_pay"].days_late = (today - data["to_pay"].due_date).days
     data["also_to_pay"] = urgent[1:]
+    data["late_count"] = len(data["my_late"]) + sum(not d["pending"] for d in data["my_debts"])
+    data["name_is_phone"] = has_phone_number(user.display_name)
     data["next_payout"] = _next_payout(user, today)
 
     data["cards"] = tontine_cards(data["tontines"][:CARDS])

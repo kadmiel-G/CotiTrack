@@ -1,9 +1,11 @@
 import type { AuthUser } from '../common/current-user.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import {
+  acceptsPayments,
   canCollect,
   canManage,
   canView,
+  displayName,
   isLive,
   paymentState,
   TontineAccessInfo,
@@ -20,6 +22,24 @@ const user = (id: bigint, role = 'MEMBER', is_superuser = false): AuthUser => ({
 const tontine = (myRole: string | null): TontineAccessInfo => ({
   created_by_id: 1n,
   myParticipation: myRole ? { id: 99n, role: myRole } : null,
+});
+
+describe('retards et noms (miroir de Django)', () => {
+  it('un tour clôturé reste payable, sauf tontine suspendue ou archivée', () => {
+    expect(acceptsPayments('ACTIVE', 'OUVERT')).toBe(true);
+    expect(acceptsPayments('ACTIVE', 'CLOTURE')).toBe(true);
+    expect(acceptsPayments('TERMINEE', 'CLOTURE')).toBe(true);
+    expect(acceptsPayments('SUSPENDUE', 'CLOTURE')).toBe(false);
+    expect(acceptsPayments('ARCHIVEE', 'CLOTURE')).toBe(false);
+  });
+
+  it('affiche le nom choisi, sinon l’identifiant', () => {
+    const user = { username: 'Maman_Rachidath', first_name: '', last_name: '' };
+    expect(displayName(user)).toBe('Maman_Rachidath');
+    expect(displayName({ ...user, first_name: 'Maman Rachidath' })).toBe(
+      'Maman Rachidath',
+    );
+  });
 });
 
 describe('règles d’accès (miroir de Django)', () => {

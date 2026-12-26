@@ -13,6 +13,27 @@
     <a href="#infos">Infos</a>
 </nav>
 
+{% if debts %}
+<section class="card card-alert" id="retards">
+    <div class="card-header"><h2>{% if can_collect %}Retards à récupérer{% else %}Tu dois encore{% endif %}</h2><span class="badge badge-danger">{{ debts|length }}</span></div>
+    <details{% if debts|length < 4 %} open{% endif %}><summary class="small">Voir le détail</summary>
+    <ul class="list">
+        {% for debt in debts %}
+        <li>
+            <div class="grow">
+                <strong>{% if debt.participation == my_participation %}Toi{% else %}{{ debt.participation.user.display_name }}{% endif %}</strong>, <span class="num">{{ debt.remaining|money:tontine.currency }}</span>
+                <div class="meta">Tour {{ debt.round.number }} clôturé. Cet argent revient à {% if debt.round.beneficiary == my_participation %}toi{% else %}{{ debt.round.beneficiary.user.display_name }}{% endif %}.</div>
+            </div>
+            {% if debt.pending %}<a class="btn btn-secondary btn-sm" href="{% url 'round_detail' debt.round.pk %}#qui-a-paye">En attente</a>
+            {% elif debt.participation == my_participation %}<a class="btn btn-sm" href="{% url 'round_detail' debt.round.pk %}#declarer">J'ai payé</a>
+            {% else %}<a class="btn btn-sm" href="{% url 'round_detail' debt.round.pk %}#enregistrer">Enregistrer</a>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    </details>
+</section>
+{% endif %}
+
 <div class="panels" data-panels>
 {% if tontine.is_draft or current_round %}
 <div class="panel" id="tour">
@@ -177,7 +198,7 @@
             {% endif %}
         {% endif %}
         <a class="btn btn-secondary btn-sm" href="{% url 'tontine_audit' tontine.pk %}">Journal</a>
-        {% if can_manage and can_archive %}<form class="inline" method="post" action="{% url 'tontine_archive' tontine.pk %}" onsubmit="return confirm('Archiver cette tontine ? Elle restera consultable, mais ne pourra plus être relancée.');">{% csrf_token %}<button class="btn btn-secondary btn-sm">Archiver</button></form>{% endif %}
+        {% if can_manage and can_archive %}<form class="inline" method="post" action="{% url 'tontine_archive' tontine.pk %}" onsubmit="return confirm('Archiver cette tontine ? Elle restera consultable, mais ne pourra plus être relancée.{% if debts %} Les retards non réglés ne s\'afficheront plus.{% endif %}');">{% csrf_token %}<button class="btn btn-secondary btn-sm">Archiver</button></form>{% endif %}
     </div>
 </section>
 

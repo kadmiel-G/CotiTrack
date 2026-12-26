@@ -206,6 +206,9 @@ def tontine_detail(request, pk):
             for p in status["pending"]
         ) if status else 0,
         "my_participation": mine,
+        "debts": [
+            d for d in services.closed_round_debts(tontine) if can_collect or d["participation"].user_id == user.pk
+        ],
         "goal_form": GoalForm(instance=mine) if mine and mine.can_set_goal else None,
         "activation_problems": services.activation_problems(tontine) if tontine.is_draft else [],
         "add_member_form": AddMemberForm(),
@@ -315,7 +318,7 @@ def member_add(request, pk):
     if not form.is_valid():
         raise ValidationError(form.errors["username"])
     services.add_member(tontine, request.user, form.user)
-    messages.success(request, f"{form.user.username} a été ajouté.")
+    messages.success(request, f"{form.user.display_name} a été ajouté.")
     return redirect("tontine_detail", pk=pk)
 
 
@@ -345,7 +348,7 @@ def member_remove(request, pk, participation_pk):
     if participation.user_id == request.user.pk:
         messages.success(request, f"Tu as quitté « {tontine.name} ».")
         return redirect("dashboard")
-    messages.success(request, f"{participation.user.username} a été retiré.")
+    messages.success(request, f"{participation.user.display_name} a été retiré.")
     return redirect("tontine_detail", pk=pk)
 
 
@@ -432,18 +435,20 @@ def order_shuffle(request, pk):
 # Tours et cotisations
 # ---------------------------------------------------------------------------
 
-def _payable(status):
-    """Ce que chaque membre doit encore, hors versement en attente."""
+def _payable(round_obj, status):
+    """Ce que chaque membre doit encore, hors versement en attente. Une fois le tour
+    clôturé, son bénéficiaire ne doit plus rien."""
     return {
         row["participation"].pk: row["remaining"]
         for row in status["rows"] if row["state"] in ("unpaid", "partial")
+        and (round_obj.is_open or row["participation"].pk != round_obj.beneficiary_id)
     }
 
 
 def _own_form(round_obj, user, data=None, status=None):
     """« J'ai payé » : chacun déclare son propre versement et en saisit le montant."""
     mine = services.get_participation(round_obj.tontine, user)
-    if mine is None or (status is not None and mine.pk not in _payable(status)):
+    if mine is None or (status is not None and mine.pk not in _payable(round_obj, status)):
         return None
     return ContributionForm(data, participations=[mine], fixed_participation=mine, auto_id="mon_%s")
 
@@ -454,14 +459,17 @@ def _collect_form(round_obj, user, data=None, status=None):
     tontine = round_obj.tontine
     if not services.can_collect(tontine, user):
         return None
-    payable = _payable(status) if status is not None else None
+    payable = _payable(round_obj, status) if status is not None else None
     participations = [
         p for p in round_obj.members().select_related("user")
         if p.user_id != user.pk and (payable is None or p.pk in payable)
     ]
     if not participations:
         return None
-    return ContributionForm(data, participations=participations, default_amount=tontine.contribution_amount)
+    # Tout le monde doit la même somme : on la propose, sinon la cotisation entière.
+    left = {payable[p.pk] for p in participations} if payable else set()
+    default = left.pop() if len(left) == 1 else tontine.contribution_amount
+    return ContributionForm(data, participations=participations, default_amount=default)
 
 
 @login_required
@@ -474,7 +482,7 @@ def _round_page(request, round_obj, own_form=None, collect_form=None):
     pk = round_obj.pk
     tontine = round_obj.tontine
     status = services.round_status(round_obj)
-    can_record = tontine.status == Tontine.Status.ACTIVE and round_obj.is_open
+    can_record = services.accepts_payments(round_obj)
     # Ce qui attend une réponse d'abord ; le tri garde l'ordre de passage ensuite.
     rows = sorted(status["rows"], key=lambda row: row["state"] != "pending")
     can_review_own = services.can_review_own(tontine, request.user)
@@ -482,6 +490,10 @@ def _round_page(request, round_obj, own_form=None, collect_form=None):
     for row in rows:
         own = row["participation"].user_id == request.user.pk
         row["can_review"] = can_review_own if own else can_collect
+        for c in row["contributions"]:
+            c.can_change = services.can_change(c, round_obj)
+        # Après la clôture, sa propre part manquante n'est pas une dette du bénéficiaire.
+        row["is_debt"] = not round_obj.is_open and row["participation"].pk != round_obj.beneficiary_id
     context = {
         "round": round_obj,
         "tontine": tontine,
@@ -637,7 +649,7 @@ def round_share(request, pk):
     return render(request, "tontines/round_share.html", {
         "round": round_obj,
         "tontine": round_obj.tontine,
-        "collected": services.round_status(round_obj)["collected"],
+        "collected": services.round_status(round_obj)["handed"],
         "home_url": request.build_absolute_uri(reverse("discover")),
         "face_layers": faces.layers(parts) if parts else [],
     })

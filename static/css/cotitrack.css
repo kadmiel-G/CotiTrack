@@ -260,6 +260,12 @@ textarea { min-height: 100px; resize: vertical; }
 input:hover, select:hover, textarea:hover { border-color: var(--ink-soft); }
 input:focus, select:focus, textarea:focus { border-color: var(--indigo); box-shadow: var(--focus); }
 .helptext, .help { color: var(--ink-soft); font-size: .85rem; margin-top: 6px; display: block; }
+.field-alert { margin: 6px 0 0; color: var(--red); font-size: .875rem; font-weight: 700; }
+.rules { list-style: none; padding: 0; margin: 8px 0 0; color: var(--ink-soft); font-size: .875rem; }
+.rules li::before { content: "○"; display: inline-block; width: 1.4em; }
+.rules .is-ok { color: var(--green); }
+.rules .is-ok::before { content: "✓"; }
+.rules.is-refused li:not(.is-ok) { color: var(--red); font-weight: 700; }
 .errorlist { list-style: none; padding: 0; margin: 6px 0 0; color: var(--red); font-size: .875rem; font-weight: 700; }
 .form-row { display: grid; gap: 0 16px; grid-template-columns: 1fr; }
 @media (min-width: 600px) { .form-row { grid-template-columns: 1fr 1fr; } }

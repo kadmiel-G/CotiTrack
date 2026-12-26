@@ -15,6 +15,7 @@ from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
+from . import services
 from .models import AuditLog, Contribution, Participation, Round, Tontine
 from .money import format_money
 
@@ -89,6 +90,14 @@ def _reminders(user, today):
             kind, at = "due", r.due_date - timedelta(days=DAYS_BEFORE)
             text = f"Il te reste {amount} à payer avant le {r.due_date:%d/%m}."
         items.append(_item(kind, text, r.tontine, _midnight(at), _round_url(r)))
+    for debt in services.my_closed_debts(user):
+        r = debt["round"]
+        if not debt["pending"]:
+            amount = format_money(debt["remaining"], r.tontine.currency)
+            items.append(_item(
+                "late", f"Tu dois encore {amount} pour le tour {r.number}, déjà clôturé.",
+                r.tontine, r.closed_at or _midnight(r.due_date), _round_url(r),
+            ))
     return items
 
 
@@ -100,7 +109,7 @@ def _payments(user, since):
     # Une déclaration à confirmer reste affichée, même ancienne.
     for c in Contribution.objects.filter(
         Q(round__tontine__created_by=user) | Q(round__tontine__in=collected),
-        status=Contribution.Status.PENDING, round__tontine__status=Tontine.Status.ACTIVE,
+        status=Contribution.Status.PENDING, round__tontine__status__in=services.SETTLING_STATUSES,
     ).exclude(participation__user=user).select_related("round__tontine", "participation__user")[:LIMIT]:
         t = c.round.tontine
         items.append(_item(

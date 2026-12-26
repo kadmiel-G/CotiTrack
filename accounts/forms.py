@@ -5,11 +5,15 @@ from django.contrib.auth.forms import (
 
 from . import faces, recovery, throttle
 from .models import User
-from .names import available_username, to_username
+from .names import available_username, has_phone_number, to_username
+
+PHONE_AS_NAME = "Tout ton groupe verrait ce numéro. Écris plutôt ton nom ou ton surnom."
 
 
 class SignUpForm(UserCreationForm):
     """On tape son nom comme on veut ; l'identifiant de connexion en découle."""
+
+    phone_as_name = PHONE_AS_NAME
 
     username = forms.CharField(
         max_length=150, label="Ton nom ou surnom",
@@ -37,6 +41,8 @@ class SignUpForm(UserCreationForm):
 
     def clean_username(self):
         typed = " ".join(self.cleaned_data["username"].split())
+        if has_phone_number(typed):
+            raise forms.ValidationError(PHONE_AS_NAME)
         username = to_username(typed)
         if username == typed:
             if User.objects.filter(username__iexact=username).exists():
@@ -56,6 +62,10 @@ class SignUpForm(UserCreationForm):
         if email and User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("Un compte utilise déjà cette adresse e-mail.")
         return email
+
+    def validate_password_for_user(self, user, password_field_name="password1"):
+        # Le refus s'affiche sous le mot de passe, pas sous sa confirmation.
+        super().validate_password_for_user(user, password_field_name)
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -147,6 +157,8 @@ class NameForm(forms.ModelForm):
         name = " ".join(self.cleaned_data["first_name"].split())
         if not any(c.isalnum() for c in name):
             raise forms.ValidationError("Écris ton nom avec au moins une lettre ou un chiffre.")
+        if has_phone_number(name):
+            raise forms.ValidationError(PHONE_AS_NAME)
         return name
 
     def save(self, commit=True):

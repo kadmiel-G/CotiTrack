@@ -6,6 +6,11 @@ import unicodedata
 from .models import User
 
 
+def has_phone_number(name):
+    """Huit chiffres ou plus à la suite, avec ou sans espaces : tout le groupe verrait ce numéro."""
+    return re.search(r"(?:\d[\s.\-]?){8}", name or "") is not None
+
+
 def to_username(name):
     text = unicodedata.normalize("NFKC", name or "").strip()
     return re.sub(r"[^\w.@+-]+", "_", text).strip("_")[:140]

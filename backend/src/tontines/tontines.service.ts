@@ -10,11 +10,13 @@ import { PrismaService } from '../prisma.service.js';
 import type { AuthUser } from '../common/current-user.js';
 import { dateToIso, isIsoDate, todayIso } from '../common/parse.js';
 import {
+  acceptsPayments,
   canCollect,
   canManage,
   canView,
   ContributionMethods,
   ContributionStatus,
+  displayName,
   isPlatformAdmin,
   isLive,
   isOrganizer,
@@ -25,7 +27,6 @@ import {
   RoundStatus,
   takesPartIn,
   TontineAccessInfo,
-  TontineStatus,
 } from './access.js';
 
 export interface RecordContributionInput {
@@ -36,7 +37,9 @@ export interface RecordContributionInput {
   reference?: string;
 }
 
-const userSummary = { select: { id: true, username: true } } as const;
+const userSummary = {
+  select: { id: true, username: true, first_name: true, last_name: true },
+} as const;
 
 /** Sérialisation JSON : BigInt → nombre, Decimal → chaîne, DATE → AAAA-MM-JJ. */
 function id(value: bigint): number {
@@ -419,18 +422,21 @@ export class TontinesService {
           include: { accounts_user: userSummary },
         }),
       ]);
-      if (freshTontine.status !== TontineStatus.ACTIVE) {
+      if (!acceptsPayments(freshTontine.status, round.status)) {
         throw new BadRequestException('La tontine n’est pas active.');
       }
-      if (round.status !== RoundStatus.OPEN) {
-        throw new BadRequestException('Ce tour est clôturé.');
-      }
+      const late = round.status === RoundStatus.CLOSED;
       if (
         !participation ||
         participation.tontine_id !== tontine.id ||
         !takesPartIn(participation, round.number)
       ) {
         throw new BadRequestException('Ce membre ne participe pas à ce tour.');
+      }
+      if (late && round.beneficiary_id === participation.id) {
+        throw new BadRequestException(
+          'Ce tour est clôturé et sa cagnotte revenait à ce membre : il ne doit rien.',
+        );
       }
       if (!collector && participation.user_id !== user.id) {
         throw new ForbiddenException(
@@ -502,8 +508,8 @@ export class TontinesService {
         throw error;
       }
 
-      const who = participation.accounts_user.username;
-      const label = `${amount.toFixed(2)} ${tontine.currency}, tour ${round.number}`;
+      const who = displayName(participation.accounts_user);
+      const label = `${amount.toFixed(2)} ${tontine.currency}, tour ${round.number}${late ? ', en retard' : ''}`;
       await this.log(
         tx,
         tontine.id,
@@ -598,7 +604,9 @@ export class TontinesService {
       if (updated.count === 0) {
         throw new ConflictException('Cette cotisation a déjà été traitée.');
       }
-      const who = contribution.tontines_participation.accounts_user.username;
+      const who = displayName(
+        contribution.tontines_participation.accounts_user,
+      );
       const number = contribution.tontines_round.number;
       await this.log(
         tx,
