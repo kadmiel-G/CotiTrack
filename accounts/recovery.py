@@ -6,7 +6,7 @@ import secrets
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 
-from .backends import find_account
+from .backends import pick_account
 from .models import RecoveryCode
 
 # Sans caractères ambigus (0/O, 1/I), pour être recopié à la main.
@@ -37,9 +37,17 @@ def create_code(user):
 def find_user(identifier, code):
     """Le compte correspondant, ou None sans dire lequel des deux est faux."""
     cleaned = re.sub(r"[^A-Z0-9]", "", code.upper())
-    user = find_account(identifier)
-    saved = RecoveryCode.objects.filter(user=user).first() if user else None
-    if saved is None or not user.is_active or not can_use(user):
+    checked = False
+
+    def matches(user):
+        nonlocal checked
+        saved = RecoveryCode.objects.filter(user=user).first()
+        if saved is None or not user.is_active or not can_use(user):
+            return False
+        checked = True
+        return check_password(cleaned, saved.code_hash)
+
+    user = pick_account(identifier, matches)
+    if not checked:
         make_password(cleaned)  # même durée de réponse, que le compte existe ou non
-        return None
-    return user if check_password(cleaned, saved.code_hash) else None
+    return user
