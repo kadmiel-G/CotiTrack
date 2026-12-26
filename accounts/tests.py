@@ -188,6 +188,19 @@ class SignUpNameTests(TestCase):
         self.client.post("/connexion/", {"username": "maman rachidath", "password": "Soleil-2026!"})
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
 
+    def test_phone_number_is_refused_as_a_name(self):
+        for name in ("0197451230", "+229 01 97 45 12 30", "Maman 01-97-45-12-30"):
+            self.assertContains(self.signup(name), "Tout ton groupe verrait ce numéro")
+        self.signup("affou229")
+        self.assertEqual(User.objects.get().username, "affou229")
+
+    def test_password_like_the_name_is_explained_under_the_password(self):
+        page = self.client.post("/inscription/", {
+            "username": "Maman Rachidath", "password1": "rachidath44", "password2": "rachidath44",
+        })
+        self.assertIn("ressemble trop à ton nom", page.context["form"].errors["password1"][0])
+        self.assertNotIn("password2", page.context["form"].errors)
+
     def test_same_name_gets_a_number(self):
         self.signup("Maman Rachidath")
         self.client.logout()

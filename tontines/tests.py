@@ -458,6 +458,98 @@ class PartialPaymentTests(Fixture):
         self.assertFalse(Contribution.objects.exists())
 
 
+class ClosedRoundDebtTests(Fixture):
+    """Ce qui manque à la clôture reste dû, visible et payable."""
+
+    def setUp(self):
+        super().setUp()
+        self.r1 = self.launch()
+        self.beneficiary = self.r1.beneficiary.user
+        self.debtor, self.partial = [u for u in (self.org, self.bob, self.carla) if u != self.beneficiary]
+        self.pay(self.partial, "4000")
+        self.r1 = services.close_round(self.r1, self.org)
+
+    def pay(self, user, amount=None):
+        return self.pay_confirmed(self.r1, user, amount)
+
+    def debts(self):
+        self.tontine.refresh_from_db()
+        return {d["participation"].user: d["remaining"] for d in services.closed_round_debts(self.tontine)}
+
+    def test_debts_stay_after_closing_except_for_the_beneficiary(self):
+        self.assertEqual(self.debts(), {self.debtor: Decimal("10000"), self.partial: Decimal("6000")})
+        self.assertEqual(services.my_closed_debts(self.beneficiary), [])
+        self.assertEqual(services.my_closed_debts(self.outsider), [])
+
+    def test_debtor_sees_it_and_pays_late(self):
+        self.client.force_login(self.partial)
+        home = self.client.get("/tableau-de-bord/")
+        self.assertContains(home, "Tu dois encore")
+        self.assertContains(home, f"Cet argent revient à {self.beneficiary.display_name}")
+        self.assertTrue(any("Tu dois encore" in i["text"] for i in notifications.for_user(self.partial)))
+        self.assertContains(self.client.get(f"/tours/{self.r1.pk}/"), 'id="declarer"')
+        self.client.post(f"/tours/{self.r1.pk}/cotisations/ajouter/", {
+            "participation": self.part(self.partial).pk, "amount": "6000", "method": "ESPECES",
+            "paid_on": timezone.localdate().isoformat(),
+        })
+        late = self.r1.contributions.get(status=Contribution.Status.PENDING)
+        services.review_contribution(late, self.org, approve=True)
+        self.assertEqual(self.debts(), {self.debtor: Decimal("10000")})
+        self.assertIn("en retard", " ".join(self.tontine.audit_logs.values_list("message", flat=True)))
+
+    def test_pot_received_does_not_grow_with_late_payments(self):
+        self.pay(self.debtor)
+        status = services.round_status(self.r1)
+        self.assertEqual((status["handed"], status["collected"]), (Decimal("4000"), Decimal("14000")))
+
+    def test_only_late_payments_can_be_corrected(self):
+        before = self.r1.contributions.get()
+        late = self.pay(self.debtor)
+        with self.assertRaisesMessage(ValidationError, "compté à la clôture"):
+            services.cancel_contribution(before, self.org, "erreur")
+        services.cancel_contribution(late, self.org, "erreur")
+        self.assertEqual(self.debts()[self.debtor], Decimal("10000"))
+
+    def test_beneficiary_owes_nothing_once_closed(self):
+        with self.assertRaisesMessage(ValidationError, "il ne doit rien"):
+            self.pay(self.beneficiary)
+
+    def test_still_payable_when_the_tontine_is_over(self):
+        for r in self.tontine.rounds.filter(status=Round.Status.OPEN).order_by("number"):
+            services.close_round(r, self.org)
+        self.tontine.refresh_from_db()
+        self.assertEqual(self.tontine.status, Tontine.Status.COMPLETED)
+        self.r1.refresh_from_db()
+        self.pay(self.debtor)
+        self.assertNotIn(1, [d["round"].number for d in services.my_closed_debts(self.debtor)])
+        self.client.force_login(self.org)
+        self.assertContains(self.client.get(f"/tontines/{self.tontine.pk}/"), "Retards à récupérer")
+
+    def test_suspended_tontine_takes_no_late_payment(self):
+        Tontine.objects.filter(pk=self.tontine.pk).update(status=Tontine.Status.SUSPENDED)
+        self.r1 = Round.objects.get(pk=self.r1.pk)
+        with self.assertRaisesMessage(ValidationError, "pas active"):
+            self.pay(self.debtor)
+
+    def test_members_do_not_see_the_debts_of_others(self):
+        member = next(u for u in (self.bob, self.carla) if u != self.beneficiary)
+        self.client.force_login(self.beneficiary if self.beneficiary != self.org else member)
+        page = self.client.get(f"/tontines/{self.tontine.pk}/")
+        self.assertNotContains(page, "Retards à récupérer")
+
+
+class JournalNameTests(Fixture):
+    def test_journal_uses_the_name_people_see(self):
+        self.bob.first_name = "Maman Rachidath"
+        self.bob.save()
+        services.add_member(self.tontine, self.bob, self.bob)
+        self.assertEqual(self.tontine.audit_logs.first().message, "Maman Rachidath a rejoint la tontine.")
+
+    def test_guest_name_cannot_be_a_phone_number(self):
+        with self.assertRaisesMessage(ValidationError, "verrait ce numéro"):
+            services.add_guest(self.tontine, self.org, "01 97 45 12 30")
+
+
 class GroupTests(Fixture):
     def test_guest_without_account(self):
         p = services.add_guest(self.tontine, self.org, "  Maman   Léontine ")

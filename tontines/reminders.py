@@ -28,6 +28,8 @@ def for_round(round_obj, status, sender, url):
         user = row["participation"].user
         if row["state"] not in ("unpaid", "partial") or user.pk == sender.pk:
             continue
+        if not round_obj.is_open and row["participation"].pk == round_obj.beneficiary_id:
+            continue
         amount = format_money(row["remaining"], tontine.currency)
         text = (
             f"Bonjour {user.display_name}, petit rappel pour notre tontine « {tontine.name} » : "

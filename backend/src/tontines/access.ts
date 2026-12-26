@@ -47,6 +47,30 @@ export function takesPartIn(
   );
 }
 
+/**
+ * Un tour clôturé reste payable en retard, même après la fin de la tontine
+ * (voir accepts_payments côté Django).
+ */
+export function acceptsPayments(
+  tontineStatus: string,
+  roundStatus: string,
+): boolean {
+  return (
+    tontineStatus === TontineStatus.ACTIVE ||
+    (roundStatus === RoundStatus.CLOSED &&
+      tontineStatus === TontineStatus.COMPLETED)
+  );
+}
+
+/** Le nom que le groupe voit (voir User.display_name côté Django). */
+export function displayName(user: {
+  username: string;
+  first_name: string;
+  last_name: string;
+}): string {
+  return `${user.first_name} ${user.last_name}`.trim() || user.username;
+}
+
 /** Compte pour un tour : ni rejeté, ni annulé. */
 export function isLive(status: string): boolean {
   return (

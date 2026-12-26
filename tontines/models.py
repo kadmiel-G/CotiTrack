@@ -208,6 +208,14 @@ class Participation(models.Model):
         rounds = self.tontine.rounds.filter(number__gte=self.first_round or 1)
         return rounds if self.last_round is None else rounds.filter(number__lte=self.last_round)
 
+    def owes(self, number):
+        """Cotise à ce tour : même règle que Round.members, sans requête."""
+        return (
+            (self.status == self.Status.ACTIVE or self.last_round is not None)
+            and (self.first_round or 1) <= number
+            and (self.last_round is None or number <= self.last_round)
+        )
+
     @property
     def has_left(self):
         return self.status == self.Status.LEFT

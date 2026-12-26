@@ -22,8 +22,8 @@
     {% elif is_beneficiary %}
     <section class="card">
         <div class="card-header"><h2>As-tu reçu la cagnotte ?</h2></div>
-        <p>{{ round.closed_by.display_name }} indique t'avoir remis <strong>{{ status.collected|money:tontine.currency }}</strong>. Confirme seulement si tu as bien reçu cette somme.</p>
-        <form method="post" action="{% url 'round_receive' round.pk %}">{% csrf_token %}<button class="btn btn-success">Oui, j'ai reçu {{ status.collected|money:tontine.currency }}</button></form>
+        <p>{{ round.closed_by.display_name }} indique t'avoir remis <strong>{{ status.handed|money:tontine.currency }}</strong>. Confirme seulement si tu as bien reçu cette somme.</p>
+        <form method="post" action="{% url 'round_receive' round.pk %}">{% csrf_token %}<button class="btn btn-success">Oui, j'ai reçu {{ status.handed|money:tontine.currency }}</button></form>
     </section>
     {% elif not round.beneficiary.user.is_guest %}<div class="notice">{{ round.beneficiary.user.display_name }} n'a pas encore confirmé avoir reçu la cagnotte.</div>{% endif %}
 {% endif %}
@@ -63,7 +63,9 @@
             {% if row.state == "paid" %}<span class="badge badge-paid">Payé</span>
             {% elif row.state == "pending" %}<span class="badge badge-warning">En attente</span>
             {% elif row.state == "partial" %}<span class="badge badge-warning badge-partial">Partiel, reste {{ row.remaining|money:tontine.currency }}</span>
+            {% elif row.is_debt %}<span class="badge badge-danger">Doit encore {{ row.remaining|money:tontine.currency }}</span>
             {% elif status.is_late %}<span class="badge badge-danger">En retard</span>
+            {% elif round.status == "CLOTURE" %}<span class="badge">Non versé</span>
             {% else %}<span class="badge">Pas encore</span>{% endif %}
             {% if row.state == "pending" %}<div class="payer-payments">{% include "tontines/_payments.html" %}</div>
             {% elif row.contributions %}<details class="payer-payments"><summary class="small">Voir {% if row.contributions|length == 1 %}le versement{% else %}les {{ row.contributions|length }} versements{% endif %}</summary>{% include "tontines/_payments.html" %}</details>{% endif %}
@@ -98,7 +100,7 @@
 {% if can_collect and round.status == "OUVERT" and tontine.status == "ACTIVE" %}
     <section class="card">
         <div class="card-header"><h2>Clôturer le tour</h2></div>
-        <p>À faire une fois la cagnotte remise à <strong>{{ round.beneficiary.user.display_name }}</strong>. Le montant remis et les éventuels impayés sont inscrits au journal.</p>
+        <p>À faire une fois la cagnotte remise à <strong>{{ round.beneficiary.user.display_name }}</strong>. Le montant remis est inscrit au journal. Les impayés restent dus et pourront être réglés après la clôture.</p>
         {% if status.pending %}<div class="notice">Confirme ou rejette d'abord les cotisations en attente.</div>{% endif %}
         {% if status.unpaid %}<div class="notice">Membres sans cotisation : {% for p in status.unpaid %}{{ p.user.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
         {% if status.partial %}<div class="notice">Versements incomplets : {% for row in status.partial %}{{ row.participation.user.display_name }} (reste {{ row.remaining|money:tontine.currency }}){% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}

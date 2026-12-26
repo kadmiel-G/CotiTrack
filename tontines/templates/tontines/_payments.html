@@ -6,7 +6,7 @@
         <strong class="num">{{ c.amount|money:tontine.currency }}</strong>, {{ c.get_method_display }}, le {{ c.paid_on|date:"j M" }}{% if c.reference %}, réf. {{ c.reference }}{% endif %}
         <br><span class="muted">saisi par {{ c.recorded_by.display_name }}{% if c.reviewed_by %}, confirmé par {{ c.reviewed_by.display_name }}{% endif %}</span>
     </div>
-    {% if round.status == "OUVERT" and tontine.status == "ACTIVE" %}
+    {% if c.can_change %}
     <div class="actions">
         {% if c.status == "EN_ATTENTE" %}
             {% if row.can_review %}

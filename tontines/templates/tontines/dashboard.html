@@ -10,6 +10,8 @@
     <a href="{% url 'portrait' %}" aria-label="Changer mon visage">{% user_face user %}</a>
 </div>
 
+{% if name_is_phone %}<div class="notice">Ton nom contient un numéro de téléphone, et tes groupes le voient. <a href="{% url 'profile' %}">Mets plutôt ton nom ou ton surnom</a></div>{% endif %}
+
 {% if not tontines %}
 <section class="lead lead-peach">
     <h2>Ta première tontine</h2>
@@ -54,6 +56,23 @@
 </section>
 {% endif %}
 </div>
+{% endif %}
+
+{% if my_debts %}
+<section class="card card-alert" id="dettes">
+    <div class="card-header"><h2>Tu dois encore</h2></div>
+    <ul class="list">
+        {% for debt in my_debts %}
+        <li>
+            <div class="grow">
+                <strong class="num">{{ debt.remaining|money:debt.round.tontine.currency }}</strong>
+                <div class="meta">{{ debt.round.tontine.name }}, tour {{ debt.round.number }} déjà clôturé. Cet argent revient à {{ debt.round.beneficiary.user.display_name }}.</div>
+            </div>
+            {% if debt.pending %}<span class="badge badge-warning">En attente</span>{% else %}<a class="btn btn-sm" href="{% url 'round_detail' debt.round.pk %}#declarer">J'ai payé</a>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</section>
 {% endif %}
 
 {% if to_review %}
@@ -172,7 +191,7 @@
 
 <div class="stats">
     <div class="stat"><div class="label">Tontines actives</div><div class="value">{{ active_count }}</div></div>
-    <div class="stat"><div class="label">Mes retards</div><div class="value{% if my_late %} is-alert{% endif %}">{{ my_late|length }}</div></div>
+    <div class="stat"><div class="label">Mes retards</div><div class="value{% if late_count %} is-alert{% endif %}">{{ late_count }}</div></div>
     <div class="stat"><div class="label">À confirmer</div><div class="value">{{ to_review_count }}</div></div>
     <div class="stat"><div class="label">Cotisé et confirmé</div><div class="value num">{{ total_paid|money }}</div></div>
 </div>
